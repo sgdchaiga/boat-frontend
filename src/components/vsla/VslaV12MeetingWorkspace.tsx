@@ -81,7 +81,8 @@ export function VslaV12MeetingWorkspace({ readOnly = false }: { readOnly?: boole
       setError("No encrypted meeting context is available on this device. Reconnect before starting this meeting workspace.");
       return;
     }
-    const { data: openMeeting, error: meetingError } = await supabase.from("vsla_meetings").select("id,meeting_date,status").eq("organization_id", orgId).eq("status", "open").maybeSingle();
+    const { data: openMeetings, error: meetingError } = await supabase.from("vsla_meetings").select("id,meeting_date,status").eq("organization_id", orgId).eq("status", "open").eq("workflow_version", "v1_2").order("meeting_date", { ascending: false }).limit(1);
+    const openMeeting = (openMeetings?.[0] as Meeting | undefined) ?? null;
     if (meetingError) { if (await loadOfflineSnapshot()) return; setError(meetingError.message); return; }
     setOfflineSnapshotAt(null);
     setMeeting(openMeeting as Meeting | null);

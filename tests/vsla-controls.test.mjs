@@ -213,6 +213,20 @@ test("v1.2 meeting workspace calculates cash server-side and preserves legacy ro
   assert.match(app, /VslaMeetingWorkflowRouter/);
 });
 
+test("v1.2 isolates its controlled meeting from unfinished earlier meetings", async () => {
+  const [migration, workspace] = await Promise.all([
+    source("supabase/migrations/20261120110000_vsla_v12_controlled_meeting_identity.sql"),
+    source("src/components/vsla/VslaV12MeetingWorkspace.tsx"),
+  ]);
+  assert.match(migration, /workflow_version IN \('v1_1','v1_2'\)/);
+  assert.match(migration, /uq_vsla_one_open_v12_meeting/);
+  assert.match(migration, /workflow_version='v1_2'/);
+  assert.match(migration, /FUNCTION public\.vsla_v12_require_controlled_open_meeting/);
+  assert.match(migration, /Controlled financial events must reference a v1\.2 meeting/);
+  assert.match(workspace, /\.eq\("workflow_version", "v1_2"\)/);
+  assert.match(workspace, /\.limit\(1\)/);
+});
+
 test("v1.2 blocks legacy financial writes and legacy posting screens", async () => {
   const [migration, gate, app] = await Promise.all([
     source("supabase/migrations/20261119130000_vsla_v12_block_legacy_financial_writes.sql"),
