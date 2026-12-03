@@ -388,22 +388,39 @@ export function BalanceSheetPage() {
         {
           title: "Assets",
           head: ["Code", "Name", "Amount"],
-          body: assetsDisplayed.map((r) => [r.account_code, r.account_name, r.total.toFixed(2)]),
+          body: [
+            ...assetsDisplayed.map((r) => [r.account_code, r.account_name, r.total.toFixed(2)]),
+            ["", "Total assets", totalAssets.toFixed(2)],
+          ],
         },
         {
           title: "Liabilities",
           head: ["Code", "Name", "Amount"],
-          body: liabilitiesDisplayed.map((r) => [r.account_code, r.account_name, r.total.toFixed(2)]),
+          body: [
+            ...liabilitiesDisplayed.map((r) => [r.account_code, r.account_name, r.total.toFixed(2)]),
+            ["", "Total liabilities", totalLiabilities.toFixed(2)],
+          ],
         },
         {
           title: "Equity",
           head: ["Code", "Name", "Amount"],
-          body: equityDisplayed.map((r) => [r.account_code, r.account_name, r.total.toFixed(2)]),
+          body: [
+            ...equityDisplayed.map((r) => [r.account_code, r.account_name, r.total.toFixed(2)]),
+            ["", "Total equity (GL)", totalEquity.toFixed(2)],
+          ],
         },
         {
           title: "Net income (P&L, cumulative)",
           head: ["Description", "Amount"],
           body: [["Revenue less expenses (unclosed)", netIncome.toFixed(2)]],
+        },
+        {
+          title: "Balance check",
+          head: ["Description", "Amount"],
+          body: [
+            ["Total liabilities + equity + net income", totalLiabEquityAndPnL.toFixed(2)],
+            ["Difference vs total assets", (totalAssets - totalLiabEquityAndPnL).toFixed(2)],
+          ],
         },
       ],
       footerLines: [

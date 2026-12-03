@@ -1214,13 +1214,14 @@ export function IncomeStatementPage() {
           {
             title: "Income",
             head: ["Line", "Amount"],
-            body: saccoIncomeLinesDisplayed.map(([label, val]) => [label, fmtUgx(val)]),
+            body: [...saccoIncomeLinesDisplayed.map(([label, val]) => [label, fmtUgx(val)]), ["Total income", fmtUgx(totalRevenue)]],
           },
           {
             title: "Expenditure",
             head: ["Line", "Amount"],
-            body: saccoExpenditureLinesDisplayed.map(([label, val]) => [label, fmtUgx(val)]),
+            body: [...saccoExpenditureLinesDisplayed.map(([label, val]) => [label, fmtUgx(val)]), ["Total expenditure", fmtUgx(totalExpenses)]],
           },
+          { title: "Surplus / (deficit)", head: ["Line", "Amount"], body: [["Net income", fmtUgx(netIncome)]] },
         ],
       });
       return;
@@ -1236,13 +1237,14 @@ export function IncomeStatementPage() {
           {
             title: "Income",
             head: ["Code", "Name", "Amount"],
-            body: revenueDisplayed.map((r) => [r.account_code, r.account_name, fmtUgx(r.total)]),
+            body: [...revenueDisplayed.map((r) => [r.account_code, r.account_name, fmtUgx(r.total)]), ["", "Total income", fmtUgx(totalRevenue)]],
           },
           {
             title: "Expenditure",
             head: ["Code", "Name", "Amount"],
-            body: expensesDisplayed.map((e) => [e.account_code, e.account_name, fmtUgx(e.total)]),
+            body: [...expensesDisplayed.map((e) => [e.account_code, e.account_name, fmtUgx(e.total)]), ["", "Total expenditure", fmtUgx(totalExpenses)]],
           },
+          { title: "Surplus / (deficit)", head: ["Line", "Amount"], body: [["Net income", fmtUgx(netIncome)]] },
         ],
         footerLines: [
           `Total income: ${fmtUgx(totalRevenue)}  Total expenditure: ${fmtUgx(totalExpenses)}`,
@@ -1261,12 +1263,12 @@ export function IncomeStatementPage() {
         {
           title: "Revenue",
           head: ["Code", "Name", "Amount"],
-          body: revenueDisplayed.map((r) => [r.account_code, r.account_name, fmtUgx(r.total)]),
+          body: [...revenueDisplayed.map((r) => [r.account_code, r.account_name, fmtUgx(r.total)]), ["", "Total revenue", fmtUgx(totalRevenue)]],
         },
         {
           title: "Cost of goods sold",
           head: ["Code", "Name", "Amount"],
-          body: [...manufacturingExportRows, ...cogsDisplayed.map((r) => [r.account_code, r.account_name, fmtUgx(r.total)]), ...(manufacturing ? [["", "Total calculated cost of sales", fmtUgx(totalCogs)], ["", "Posted COGS (reconciliation only)", fmtUgx(manufacturingLedgerCogs)], ["", "Reconciliation difference", fmtUgx(totalCogs - manufacturingLedgerCogs)]] : [])],
+          body: [...manufacturingExportRows, ...cogsDisplayed.map((r) => [r.account_code, r.account_name, fmtUgx(r.total)]), ["", "Total cost of goods sold", fmtUgx(totalCogs)], ...(manufacturing ? [["", "Posted COGS (reconciliation only)", fmtUgx(manufacturingLedgerCogs)], ["", "Reconciliation difference", fmtUgx(totalCogs - manufacturingLedgerCogs)]] : [])],
         },
         {
           title: "Gross profit",
@@ -1276,7 +1278,7 @@ export function IncomeStatementPage() {
         {
           title: "Operating expenses",
           head: ["Code", "Name", "Amount"],
-          body: opexDisplayed.map((e) => [e.account_code, e.account_name, fmtUgx(e.total)]),
+          body: [...opexDisplayed.map((e) => [e.account_code, e.account_name, fmtUgx(e.total)]), ["", "Total operating expenses", fmtUgx(totalOpex)]],
         },
       ],
       footerLines: [

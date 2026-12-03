@@ -40,6 +40,25 @@ function formatDateTime(value: string) {
   }).format(new Date(value));
 }
 
+/**
+ * Use an unambiguous, spreadsheet-safe date in downloads. Locale-formatted
+ * dates can be reinterpreted by Excel when it opens a CSV (for example, as
+ * October 9 instead of November 29), even though the report screen is right.
+ */
+function formatCsvDateTime(value: string) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value || "00";
+  return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")}`;
+}
+
 function csvCell(value: unknown) {
   return `"${String(value ?? "").replace(/"/g, '""')}"`;
 }
@@ -280,7 +299,7 @@ export function PosSalesReportPage() {
   const exportCsv = () => {
     const header = ["Date/time", "Reference", "Customer", "Department", basis === "cash" ? "Payment method" : "Basis", "Amount"];
     const detail = sorted.map((row) => [
-      formatDateTime(row.occurredAt),
+      formatCsvDateTime(row.occurredAt),
       row.reference,
       row.customer,
       row.department,
