@@ -1,7 +1,7 @@
 import { randomUuid } from "@/lib/randomUuid";
 import { supabase } from "@/lib/supabase";
 
-export type VslaOfflineCollectionKind = "savings" | "fine" | "social" | "loan_repayment";
+export type VslaOfflineCollectionKind = "savings" | "fine" | "social" | "loan_repayment" | "attendance";
 export type VslaOfflineCollectionStatus = "queued" | "syncing" | "rejected";
 
 export interface VslaOfflineCollection {
@@ -14,6 +14,7 @@ export interface VslaOfflineCollection {
   shares?: number;
   amount?: number;
   loanId?: string;
+  present?: boolean;
   createdAt: string;
   status: VslaOfflineCollectionStatus;
   rejectionReason?: string;
@@ -25,6 +26,7 @@ export interface VslaOfflineMeetingSnapshot {
   meeting: { id: string; meeting_date: string; status: "open" };
   members: Array<{ id: string; full_name: string; member_number: string | null }>;
   loans: Array<{ id: string; member_id: string; outstanding_balance: number; status: string }>;
+  attendance?: Record<string, boolean>;
 }
 
 type EncryptedRow = { id: string; iv: ArrayBuffer; ciphertext: ArrayBuffer };
@@ -211,7 +213,12 @@ export async function syncVslaOfflineCollections(organizationId: string): Promis
   const candidates = (await readVslaOfflineCollections(organizationId)).filter((row) => row.status === "queued" || row.status === "syncing");
   for (const candidate of candidates) {
     await saveCollection({ ...candidate, status: "syncing", rejectionReason: undefined });
-    const result = candidate.kind === "loan_repayment"
+    const result = candidate.kind === "attendance"
+      ? await supabase.rpc("vsla_v12_sync_offline_attendance", {
+          p_device_id: getVslaOfflineDeviceId(), p_meeting_id: candidate.meetingId,
+          p_member_id: candidate.memberId, p_present: candidate.present === true,
+        })
+      : candidate.kind === "loan_repayment"
       ? await supabase.rpc("vsla_v12_sync_offline_loan_repayment", {
           p_device_id: getVslaOfflineDeviceId(),
           p_meeting_id: candidate.meetingId,

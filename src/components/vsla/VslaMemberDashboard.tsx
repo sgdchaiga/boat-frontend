@@ -8,6 +8,8 @@ type ShareRow = { id: string; shares_bought: number; total_value: number; create
 type LoanRow = { id: string; principal_amount: number; outstanding_balance: number; status: string; due_date: string | null; disbursed_on: string | null };
 type FineRow = { id: string; fine_type: string; amount: number; created_at: string };
 type MeetingRow = { id: string; meeting_date: string; status: string };
+type PassbookEntry = { id: string; date: string; type: string; amount: number; reference: string | null };
+type Passbook = { summary: { shares_value: number; social_fund_contributions: number }; active_loans: Array<{ id: string; principal: number; total_due: number; outstanding: number; status: string; disbursed_at: string | null }>; entries: PassbookEntry[] };
 
 const money = (value: number) => new Intl.NumberFormat("en-UG", { style: "currency", currency: "UGX", maximumFractionDigits: 0 }).format(value || 0);
 const date = (value: string) => new Intl.DateTimeFormat("en-UG", { dateStyle: "medium" }).format(new Date(value));
@@ -28,16 +30,18 @@ export default function VslaMemberDashboard() {
   const [disputeDetails, setDisputeDetails] = useState("");
   const [disputeMessage, setDisputeMessage] = useState<string | null>(null);
   const [serviceMessage, setServiceMessage] = useState<string | null>(null);
+  const [passbook, setPassbook] = useState<Passbook | null>(null);
 
   const load = useCallback(async () => {
     if (!memberId) return;
     setLoading(true); setError(null);
-    const [shareResult, loanResult, fineResult, meetingResult, estimateResult] = await Promise.all([
+    const [shareResult, loanResult, fineResult, meetingResult, estimateResult, passbookResult] = await Promise.all([
       supabase.from("vsla_share_transactions").select("id,shares_bought,total_value,created_at").eq("member_id", memberId).order("created_at", { ascending: false }),
       supabase.from("vsla_loans").select("id,principal_amount,outstanding_balance,status,due_date,disbursed_on").eq("member_id", memberId).order("disbursed_on", { ascending: false }),
       supabase.from("vsla_fines").select("id,fine_type,amount,created_at").eq("member_id", memberId).order("created_at", { ascending: false }),
       supabase.from("vsla_meetings").select("id,meeting_date,status").gte("meeting_date", new Date().toISOString().slice(0, 10)).order("meeting_date").limit(5),
       supabase.rpc("vsla_v12_my_shareout_estimate"),
+      supabase.rpc("vsla_v12_my_passbook"),
     ]);
     const firstError = shareResult.error || loanResult.error || fineResult.error || meetingResult.error;
     if (firstError) setError(firstError.message);
@@ -46,6 +50,7 @@ export default function VslaMemberDashboard() {
     setFines((fineResult.data || []) as FineRow[]);
     setMeetings((meetingResult.data || []) as MeetingRow[]);
     setShareoutEstimate(estimateResult.error ? null : Number(estimateResult.data ?? 0));
+    setPassbook(passbookResult.error ? null : passbookResult.data as Passbook);
     setLoading(false);
   }, [memberId]);
 
@@ -85,6 +90,7 @@ export default function VslaMemberDashboard() {
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="flex items-center gap-2 font-bold text-slate-900"><CalendarDays className="h-5 w-5 text-emerald-700"/>Upcoming meetings</h2><div className="mt-4 space-y-3">{meetings.length ? meetings.map(row => <div key={row.id} className="flex items-center justify-between rounded-xl bg-slate-50 p-3"><span className="font-semibold">{date(row.meeting_date)}</span><span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold capitalize text-emerald-800">{row.status}</span></div>) : <p className="py-6 text-center text-sm text-slate-500">No upcoming meetings.</p>}</div></section>
       </div>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Recent savings</h2><div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left text-slate-500"><th className="pb-2">Date</th><th className="pb-2">Shares</th><th className="pb-2 text-right">Value</th></tr></thead><tbody>{shares.slice(0, 10).map(row => <tr key={row.id} className="border-b border-slate-100"><td className="py-3">{date(row.created_at)}</td><td>{row.shares_bought}</td><td className="text-right font-semibold">{money(row.total_value)}</td></tr>)}</tbody></table>{!shares.length && <p className="py-6 text-center text-slate-500">No savings recorded yet.</p>}</div></section>
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:border-0"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-900">My controlled passbook</h2><p className="mt-1 text-sm text-slate-600">Posted v1.2 records only. Print this view for a member receipt or shared record.</p></div><button type="button" onClick={()=>window.print()} className="rounded-lg border px-3 py-2 text-sm font-semibold print:hidden">Print / save PDF</button></div>{passbook ? <><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Savings & opening balances</p><strong>{money(passbook.summary.shares_value)}</strong></div><div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Social-fund contributions</p><strong>{money(passbook.summary.social_fund_contributions)}</strong></div><div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Active loan balance</p><strong>{money(passbook.active_loans.reduce((s,l)=>s+Number(l.outstanding||0),0))}</strong></div></div><div className="mt-4 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left text-slate-500"><th className="pb-2">Date</th><th className="pb-2">Record</th><th className="pb-2">Reference</th><th className="pb-2 text-right">Amount</th></tr></thead><tbody>{passbook.entries.slice(0,20).map(row=><tr key={row.id} className="border-b border-slate-100"><td className="py-3">{date(row.date)}</td><td className="capitalize">{row.type.replaceAll("_"," ")}</td><td>{row.reference??"—"}</td><td className="text-right font-semibold">{money(row.amount)}</td></tr>)}</tbody></table>{!passbook.entries.length&&<p className="py-6 text-center text-slate-500">No controlled records posted yet.</p>}</div></> : <p className="mt-4 text-sm text-slate-500">Your group has not enabled controlled v1.2 passbook records yet.</p>}</section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Member services</h2><div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={()=>void requestService("statement")} className="rounded-lg border px-3 py-2 text-sm">Request statement</button><button type="button" onClick={()=>void requestService("profile_update")} className="rounded-lg border px-3 py-2 text-sm">Request profile update</button><button type="button" onClick={()=>void requestService("meeting_reminder")} className="rounded-lg border px-3 py-2 text-sm">Request reminder</button></div>{serviceMessage&&<p className="mt-3 text-sm text-slate-600">{serviceMessage}</p>}</section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold text-slate-900">Report a record concern</h2><p className="mt-1 text-sm text-slate-600">Tell the group administrator if a balance or transaction looks incorrect.</p><div className="mt-3 grid gap-3"><input value={disputeSubject} onChange={e=>setDisputeSubject(e.target.value)} placeholder="Subject" className="rounded-lg border border-slate-300 px-3 py-2"/><textarea value={disputeDetails} onChange={e=>setDisputeDetails(e.target.value)} placeholder="What should be reviewed?" className="min-h-24 rounded-lg border border-slate-300 px-3 py-2"/><button type="button" onClick={()=>void submitDispute()} className="w-fit rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Submit concern</button>{disputeMessage&&<p className="text-sm text-slate-600">{disputeMessage}</p>}</div></section>
     </div>
