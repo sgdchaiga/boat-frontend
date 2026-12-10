@@ -22,7 +22,7 @@ if ("serviceWorker" in navigator && window.location.protocol.startsWith("http"))
   window.addEventListener("load", () => {
     const slowConnection = isConstrainedConnection();
     const register = () => {
-      void navigator.serviceWorker.register("/sw.js?v=6");
+      void navigator.serviceWorker.register("/sw.js?v=7");
     };
     if (slowConnection) {
       window.setTimeout(register, 5000);
