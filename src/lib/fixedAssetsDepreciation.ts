@@ -15,6 +15,20 @@ function parseLocalDate(s: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** Annual-rate fraction for a period. Whole calendar months stay exact (12 months = 1 year). */
+function annualPeriodFraction(start: string, end: string): number {
+  const startDate = parseLocalDate(start);
+  const endDate = parseLocalDate(end);
+  const isMonthStart = startDate.getDate() === 1;
+  const isMonthEnd = endDate.getDate() === new Date(endDate.getFullYear(), endDate.getMonth() + 1, 0).getDate();
+  if (isMonthStart && isMonthEnd) {
+    const months = (endDate.getFullYear() - startDate.getFullYear()) * 12 + endDate.getMonth() - startDate.getMonth() + 1;
+    return Math.max(0, months / 12);
+  }
+  // Partial months retain a day-level calculation.
+  return Math.max(0, daysInclusive(start, end) / 365);
+}
+
 /** Inclusive calendar days between two ISO dates. */
 export function daysInclusive(isoStart: string, isoEnd: string): number {
   const a = parseLocalDate(isoStart);
@@ -115,19 +129,21 @@ export function computeDepreciationForPeriod(
       return { ok: false, error: "Reducing balance requires an annual rate %." };
     }
     const annualFactor = rate / 100;
-    const periodFactor =
-      asset.depreciation_frequency === "yearly"
-        ? annualFactor
-        : annualFactor / 12;
-    let amount = roundMoney(depreciable * periodFactor * proRataFactor);
+    // Reducing-balance rates are annual. Apply them over the actual selected
+    // period, expressed in months, so a three-month run receives 3/12 of the
+    // annual charge even when the operator's schedule frequency is Yearly.
+    // This also handles a partial first month through the effective start date.
+    const chargeDays = Math.max(0, daysInclusive(effectiveStart, periodEnd));
+    const periodFactor = annualFactor * annualPeriodFraction(effectiveStart, periodEnd);
+    let amount = roundMoney(depreciable * periodFactor);
     amount = Math.min(amount, depreciable);
     return {
       ok: true,
       amount,
       note:
         asset.depreciation_frequency === "yearly"
-          ? `RB ${rate}% p.a. (year slice)`
-          : `RB ${rate}% p.a. ÷ 12 (month slice)`,
+        ? `RB ${rate}% p.a. prorated for ${chargeDays} day(s)`
+        : `RB ${rate}% p.a. prorated for ${chargeDays} day(s)`,
       proRataFactor,
     };
   }

@@ -5,6 +5,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { filterByOrganizationId } from "@/lib/supabaseOrgFilter";
 import {
   clearJournalAccountCache,
+  correctFixedAssetCapitalizationDate,
+  replaceFixedAssetCapitalization,
   createJournalForFixedAssetCapitalization,
   createJournalForFixedAssetDepreciationRun,
   createJournalForFixedAssetDisposal,
@@ -22,6 +24,7 @@ import { fetchFixedAssetOrgSettings, upsertFixedAssetOrgSettings, type FixedAsse
 import { addDays, isPeriodDue, suggestNextPeriodAfter, type AutoDepreciationFrequency } from "@/lib/fixedAssetSchedule";
 import { PageNotes } from "@/components/common/PageNotes";
 import { SearchableCombobox } from "@/components/common/SearchableCombobox";
+import { normalizeGlAccountRows, type NormalizedGlAccount } from "@/lib/glAccountNormalize";
 
 type Tab = "register" | "categories" | "depreciation" | "lifecycle" | "settings";
 
@@ -89,7 +92,10 @@ type FaAsset = {
   /** Items below the capitalization threshold stay in the asset register for tracking, but are expensed. */
   asset_classification?: "fixed_asset" | "small_asset" | null;
   funding_source: string | null;
+  /** The actual chart-of-accounts account credited when this asset is capitalized. */
+  funding_gl_account_id?: string | null;
   status: "draft" | "capitalized" | "disposed";
+  capitalized_journal_entry_id?: string | null;
   depreciation_method: DepreciationMethod;
   useful_life_months: number | null;
   residual_value: number;
@@ -118,6 +124,8 @@ type FaEvent = {
 
 type Department = { id: string; name: string };
 type StaffRow = { id: string; full_name: string };
+type DepreciationRun = { id: string; period_start: string; period_end: string; frequency: string; status: string; total_amount: number | null; created_at: string; journal_entry_id: string | null };
+type DepreciationRunLine = { id: string; asset_id: string; amount: number; units_in_period: number | null; note: string | null; fixed_assets?: { asset_code: string; name: string } | null };
 
 const TABS: { id: Tab; label: string; icon: typeof Building2 }[] = [
   { id: "register", label: "Register", icon: Building2 },
@@ -141,6 +149,7 @@ const DEFAULT_FUNDING_SOURCES = [
   "Cash purchase",
   "Bank transfer",
   "Owner / shareholder capital",
+  "Directors' loan",
   "Bank loan",
   "Grant / donor funding",
   "Lease / hire purchase",
@@ -149,6 +158,29 @@ const CAPITALIZATION_THRESHOLD = 1_000_000;
 
 function assetClassification(cost: number, threshold = CAPITALIZATION_THRESHOLD): "fixed_asset" | "small_asset" {
   return Number(cost) < threshold ? "small_asset" : "fixed_asset";
+}
+
+function assetCodePrefix(categoryName: string): string {
+  const name = categoryName.toLowerCase();
+  if (/plant|machinery|factory machine/.test(name)) return "FM";
+  if (/computer|laptop|server|it equipment/.test(name)) return "CC";
+  if (/motor|vehicle|truck|car|motorcycle/.test(name)) return "MV";
+  if (/fixture|fitting|furniture/.test(name)) return "FF";
+  if (/building|property/.test(name)) return "BL";
+  if (/land/.test(name)) return "LD";
+  return categoryName.match(/[A-Za-z0-9]+/g)?.map((word) => word[0]).join("").slice(0, 2).toUpperCase() || "FA";
+}
+
+function nextAssetCode(prefix: string, assets: FaAsset[]): string {
+  const highest = assets.reduce((current, asset) => {
+    const match = new RegExp(`^${prefix}(\\d+)$`, "i").exec(asset.asset_code.trim());
+    return match ? Math.max(current, Number(match[1])) : current;
+  }, 0);
+  return `${prefix}${String(highest + 1).padStart(4, "0")}`;
+}
+
+function isDepreciableCapitalizedAsset(asset: FaAsset, capitalizationThreshold: number): boolean {
+  return asset.status === "capitalized" && Boolean(asset.capitalized_journal_entry_id) && Number(asset.cost) >= capitalizationThreshold;
 }
 
 function emptyAssetDraft(): Partial<FaAsset> {
@@ -182,15 +214,15 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
   const [assets, setAssets] = useState<FaAsset[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [staffList, setStaffList] = useState<StaffRow[]>([]);
+  const [fundingAccounts, setFundingAccounts] = useState<NormalizedGlAccount[]>([]);
   const [events, setEvents] = useState<(FaEvent & { asset_name?: string })[]>([]);
 
   const [assetModal, setAssetModal] = useState<"add" | "edit" | null>(null);
   const [draft, setDraft] = useState<Partial<FaAsset>>(emptyAssetDraft());
 
-  const fundingSourceOptions = useMemo(() => Array.from(new Set([
-    ...DEFAULT_FUNDING_SOURCES,
-    ...assets.map((asset) => asset.funding_source?.trim()).filter((source): source is string => Boolean(source)),
-  ])).sort((a, b) => a.localeCompare(b)).map((source) => ({ id: source, label: source })), [assets]);
+  const fundingSourceOptions = useMemo(() => fundingAccounts
+    .filter((account) => account.is_active)
+    .map((account) => ({ id: account.id, label: `${account.account_code} — ${account.account_name}` })), [fundingAccounts]);
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const [catName, setCatName] = useState("");
@@ -211,6 +243,11 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
     { asset_id: string; code: string; name: string; amount: number; note: string }[]
   >([]);
   const [previewTotal, setPreviewTotal] = useState(0);
+  const [previewIssues, setPreviewIssues] = useState<string[]>([]);
+  const [depreciationRuns, setDepreciationRuns] = useState<DepreciationRun[]>([]);
+  const [reviewRun, setReviewRun] = useState<DepreciationRun | null>(null);
+  const [reviewLines, setReviewLines] = useState<DepreciationRunLine[]>([]);
+  const [reviewLoading, setReviewLoading] = useState(false);
   const [unitsByAsset, setUnitsByAsset] = useState<Record<string, string>>({});
   const [depPosting, setDepPosting] = useState(false);
 
@@ -235,13 +272,16 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
   const [faAlerts, setFaAlerts] = useState<FaDepAlert[]>([]);
 
   const [actionModal, setActionModal] = useState<
-    null | { type: "dispose" | "impair" | "revalue" | "transfer"; asset: FaAsset }
+    null | { type: "dispose" | "impair" | "revalue" | "transfer" | "correct_capitalization_date" | "correct_capitalization_account"; asset: FaAsset }
   >(null);
   const [actionAmount, setActionAmount] = useState("");
   const [actionProceeds, setActionProceeds] = useState("");
   const [actionBranch, setActionBranch] = useState("");
   const [actionDept, setActionDept] = useState("");
   const [actionRoom, setActionRoom] = useState("");
+  const [actionDate, setActionDate] = useState("");
+  const [actionSaving, setActionSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const categoryById = useMemo(() => {
     const m = new Map<string, FaCategory>();
@@ -288,7 +328,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
     setErr(null);
     setLoading(true);
 
-    const [cRes, aRes, dRes, sRes, eRes] = await Promise.all([
+    const [cRes, aRes, dRes, sRes, eRes, glRes] = await Promise.all([
       filterByOrganizationId(
         supabase.from("fixed_asset_categories").select("*").order("sort_order").order("name"),
         orgId,
@@ -302,6 +342,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
         orgId,
         superAdmin
       ),
+      filterByOrganizationId(supabase.from("gl_accounts").select("*").order("account_code"), orgId, superAdmin),
     ]);
 
     try {
@@ -332,6 +373,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
 
     if (!dRes.error && dRes.data) setDepartments(dRes.data as Department[]);
     if (!sRes.error && sRes.data) setStaffList(sRes.data as StaffRow[]);
+    if (!glRes.error && glRes.data) setFundingAccounts(normalizeGlAccountRows(glRes.data as unknown[]));
 
     if (!eRes.error && eRes.data) {
       const evs = eRes.data as FaEvent[];
@@ -343,6 +385,15 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
       }
       setEvents(evs.map((e) => ({ ...e, asset_name: nameById[e.asset_id] })));
     }
+
+    const { data: runs, error: runsError } = await supabase
+      .from("fixed_asset_depreciation_runs")
+      .select("id,period_start,period_end,frequency,status,total_amount,created_at,journal_entry_id")
+      .eq("organization_id", orgId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (runsError) setErr(runsError.message);
+    else setDepreciationRuns((runs || []) as DepreciationRun[]);
 
     try {
       await supabase.rpc("refresh_fixed_asset_depreciation_alerts");
@@ -365,7 +416,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
   }, [loadAll]);
 
   useEffect(() => {
-    if (!orgId || !scheduleAutoEnabled || !assets.some((a) => a.status === "capitalized")) {
+    if (!orgId || !scheduleAutoEnabled || !assets.some((asset) => isDepreciableCapitalizedAsset(asset, capitalizationThreshold))) {
       setDepreciationReminder(null);
       return;
     }
@@ -396,7 +447,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [orgId, scheduleAutoEnabled, scheduleFreq, orgSchedule?.auto_depreciation_last_period_end, assets]);
+  }, [orgId, scheduleAutoEnabled, scheduleFreq, orgSchedule?.auto_depreciation_last_period_end, assets, capitalizationThreshold]);
 
   const saveScheduleSettings = async () => {
     if (!orgId || readOnly) return;
@@ -460,6 +511,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
       cost: Number(draft.cost) || 0,
       asset_classification: assetClassification(Number(draft.cost) || 0, capitalizationThreshold),
       funding_source: draft.funding_source?.trim() || null,
+      funding_gl_account_id: draft.funding_gl_account_id || null,
       status: draft.status || "draft",
       depreciation_method: draft.depreciation_method || "straight_line",
       useful_life_months: draft.useful_life_months ?? null,
@@ -531,12 +583,89 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
     loadAll();
   };
 
+  const correctCapitalizationDate = async () => {
+    if (!actionModal || actionModal.type !== "correct_capitalization_date" || !uid || readOnly) return;
+    const asset = actionModal.asset;
+    const correctedDate = actionDate || asset.purchase_date || "";
+    setErr(null);
+    setActionError(null);
+    setActionSaving(true);
+    try {
+      const result = await correctFixedAssetCapitalizationDate(asset.id, Number(asset.cost) || 0, correctedDate, uid);
+      if (!result.ok) {
+        setActionError(result.error);
+        return;
+      }
+      const { error: updateError } = await supabase
+        .from("fixed_assets")
+        .update({ capitalized_journal_entry_id: result.journalId, purchase_date: correctedDate })
+        .eq("id", asset.id);
+      if (updateError) {
+        setActionError(updateError.message);
+        return;
+      }
+      const { error: eventError } = await supabase.from("fixed_asset_events").insert({
+        organization_id: orgId,
+        asset_id: asset.id,
+        event_type: "capitalization",
+        event_date: correctedDate,
+        notes: "Capitalization date corrected with audited reversal and replacement journal",
+        payload: { journal_id: result.journalId, corrected_from: asset.purchase_date, corrected_to: correctedDate },
+        created_by: uid,
+      });
+      if (eventError) setErr(`Capitalization corrected, but the lifecycle note could not be saved: ${eventError.message}`);
+      clearJournalAccountCache();
+      setActionModal(null);
+      loadAll();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not post the capitalization correction.");
+    } finally {
+      setActionSaving(false);
+    }
+  };
+
+  const correctCapitalizationAccount = async () => {
+    if (!actionModal || actionModal.type !== "correct_capitalization_account" || !uid || readOnly) return;
+    const asset = actionModal.asset;
+    const entryDate = asset.purchase_date || "";
+    setErr(null); setActionError(null); setActionSaving(true);
+    try {
+      const result = await replaceFixedAssetCapitalization(
+        asset.id,
+        Number(asset.cost) || 0,
+        entryDate,
+        uid,
+        "capitalization account corrected using the current category GL mapping"
+      );
+      if (!result.ok) { setActionError(result.error); return; }
+      const { error: updateError } = await supabase.from("fixed_assets")
+        .update({ capitalized_journal_entry_id: result.journalId })
+        .eq("id", asset.id);
+      if (updateError) { setActionError(updateError.message); return; }
+      await supabase.from("fixed_asset_events").insert({
+        organization_id: orgId, asset_id: asset.id, event_type: "capitalization", event_date: entryDate,
+        notes: "Capitalization account corrected with audited reversal and replacement journal",
+        payload: { journal_id: result.journalId }, created_by: uid,
+      });
+      clearJournalAccountCache(); setActionModal(null); loadAll();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Could not correct the capitalization account.");
+    } finally { setActionSaving(false); }
+  };
+
   const runPreview = () => {
     setErr(null);
+    if (!depPeriodStart || !depPeriodEnd || depPeriodStart > depPeriodEnd) {
+      setPreviewLines([]);
+      setPreviewTotal(0);
+      setPreviewIssues(["Choose a valid depreciation start and end date."]);
+      return;
+    }
     const lines: typeof previewLines = [];
+    const issues: string[] = [];
     let total = 0;
     for (const a of assets) {
-      if (a.status !== "capitalized") continue;
+      if (!isDepreciableCapitalizedAsset(a, capitalizationThreshold)) continue;
       const uopUnits =
         a.depreciation_method === "units_of_production"
           ? Number(unitsByAsset[a.id] ?? 0) || null
@@ -570,10 +699,28 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
           amount: r.amount,
           note: r.note,
         });
+      } else if (!r.ok) {
+        issues.push(`${a.asset_code} — ${a.name}: ${r.error}`);
       }
     }
     setPreviewLines(lines);
     setPreviewTotal(roundMoney(total));
+    setPreviewIssues(issues);
+    if (lines.length === 0) setErr(issues.length ? "No depreciation was calculated. Review the asset requirements below." : "No capitalized assets are available for depreciation.");
+  };
+
+  const openRunReview = async (run: DepreciationRun) => {
+    setReviewRun(run);
+    setReviewLines([]);
+    setReviewLoading(true);
+    const { data, error } = await supabase
+      .from("fixed_asset_depreciation_lines")
+      .select("id,asset_id,amount,units_in_period,note,fixed_assets(asset_code,name)")
+      .eq("run_id", run.id)
+      .order("id");
+    if (error) setErr(error.message);
+    else setReviewLines((data || []) as DepreciationRunLine[]);
+    setReviewLoading(false);
   };
 
   const postDepreciation = async () => {
@@ -584,6 +731,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
     }
     setDepPosting(true);
     setErr(null);
+    try {
     const { data: runRow, error: runErr } = await supabase
       .from("fixed_asset_depreciation_runs")
       .insert({
@@ -599,7 +747,6 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
       .single();
     if (runErr || !runRow) {
       setErr(runErr?.message || "Could not create run");
-      setDepPosting(false);
       return;
     }
     const runId = runRow.id as string;
@@ -621,7 +768,6 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
     if (!jr.ok) {
       await supabase.from("fixed_asset_depreciation_runs").update({ status: "failed", error_message: jr.error }).eq("id", runId);
       setErr(jr.error);
-      setDepPosting(false);
       return;
     }
 
@@ -671,8 +817,12 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
     clearJournalAccountCache();
     setPreviewLines([]);
     setPreviewTotal(0);
-    setDepPosting(false);
     loadAll();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Could not post depreciation. Please retry.");
+    } finally {
+      setDepPosting(false);
+    }
   };
 
   const cancelCategoryEdit = () => {
@@ -1159,6 +1309,26 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
                             <>
                               <button
                                 type="button"
+                                className="text-xs px-2 py-1 rounded border border-amber-300 text-amber-900 hover:bg-amber-50"
+                                onClick={() => { setActionModal({ type: "correct_capitalization_account", asset: a }); setActionError(null); }}
+                                disabled={readOnly}
+                              >
+                                Correct cap. account
+                              </button>
+                              <button
+                                type="button"
+                                className="text-xs px-2 py-1 rounded border border-amber-300 text-amber-900 hover:bg-amber-50"
+                                onClick={() => {
+                                  setActionModal({ type: "correct_capitalization_date", asset: a });
+                                  setActionDate(a.purchase_date || "");
+                                  setActionError(null);
+                                }}
+                                disabled={readOnly}
+                              >
+                                Correct cap. date
+                              </button>
+                              <button
+                                type="button"
                                 className="text-xs px-2 py-1 rounded border border-slate-200"
                                 onClick={() => {
                                   setActionModal({ type: "transfer", asset: a });
@@ -1483,12 +1653,21 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
             </div>
           </div>
 
-          {assets.some((a) => a.status === "capitalized" && a.depreciation_method === "units_of_production") && (
+          {previewIssues.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              <p className="font-semibold">Items not included in this depreciation run</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs">
+                {previewIssues.map((issue) => <li key={issue}>{issue}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {assets.some((a) => isDepreciableCapitalizedAsset(a, capitalizationThreshold) && a.depreciation_method === "units_of_production") && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm">
               <p className="font-medium text-amber-900 mb-2">Units of production — enter units this period, then Preview</p>
               <div className="grid sm:grid-cols-2 gap-2">
                 {assets
-                  .filter((a) => a.status === "capitalized" && a.depreciation_method === "units_of_production")
+                  .filter((a) => isDepreciableCapitalizedAsset(a, capitalizationThreshold) && a.depreciation_method === "units_of_production")
                   .map((a) => (
                     <label key={a.id} className="flex flex-col text-xs">
                       <span className="text-slate-600">
@@ -1539,6 +1718,15 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
               </table>
             </div>
           )}
+
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-200 p-4"><h3 className="font-semibold text-slate-900">Depreciation batches</h3><p className="mt-1 text-xs text-slate-600">Posted batches remain here for review. Posted amounts are protected to preserve the GL audit trail.</p></div>
+            <table className="w-full text-sm"><thead className="bg-slate-50 text-left"><tr><th className="p-3">Period</th><th className="p-3">Frequency</th><th className="p-3">Status</th><th className="p-3 text-right">Amount</th><th className="p-3" /></tr></thead><tbody>
+              {depreciationRuns.map((run) => <tr key={run.id} className="border-t border-slate-100"><td className="p-3">{run.period_start} → {run.period_end}</td><td className="p-3 capitalize">{run.frequency}</td><td className="p-3 capitalize">{run.status}</td><td className="p-3 text-right tabular-nums">{Number(run.total_amount || 0).toFixed(2)}</td><td className="p-3 text-right"><button type="button" onClick={() => void openRunReview(run)} className="text-sm font-medium text-brand-700 hover:underline">Review</button></td></tr>)}
+              {depreciationRuns.length === 0 && <tr><td colSpan={5} className="p-5 text-center text-slate-500">No depreciation batches yet.</td></tr>}
+            </tbody></table>
+          </section>
+          {reviewRun && <div className="rounded-xl border border-brand-200 bg-brand-50/40 p-4"><div className="flex items-center justify-between gap-3"><div><h3 className="font-semibold text-slate-900">Batch review · {reviewRun.period_start} → {reviewRun.period_end}</h3><p className="text-xs text-slate-600">{reviewRun.status} · Journal: {reviewRun.journal_entry_id ? reviewRun.journal_entry_id.slice(0, 8) : "not posted"}</p></div><button type="button" onClick={() => setReviewRun(null)} className="text-sm text-slate-600 hover:underline">Close</button></div>{reviewLoading ? <p className="mt-3 text-sm text-slate-500">Loading batch lines…</p> : <table className="mt-3 w-full text-sm"><thead className="text-left"><tr><th className="p-2">Asset</th><th className="p-2 text-right">Amount</th><th className="p-2">Note</th></tr></thead><tbody>{reviewLines.map((line) => <tr key={line.id} className="border-t border-brand-100"><td className="p-2">{line.fixed_assets?.asset_code || line.asset_id.slice(0, 8)} — {line.fixed_assets?.name || "Asset"}</td><td className="p-2 text-right">{Number(line.amount).toFixed(2)}</td><td className="p-2 text-slate-600">{line.note || "—"}</td></tr>)}{reviewLines.length === 0 && <tr><td colSpan={3} className="p-3 text-center text-slate-500">No batch lines found.</td></tr>}</tbody></table>}</div>}
         </div>
       )}
 
@@ -1587,14 +1775,6 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
             <h2 className="text-lg font-bold text-slate-900 mb-4">{editingId ? "Edit asset" : "New asset"}</h2>
             <div className="grid sm:grid-cols-2 gap-3 text-sm">
               <label className="block sm:col-span-2">
-                <span className="text-xs font-medium text-slate-600">Asset code / tag *</span>
-                <input
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 mt-1"
-                  value={draft.asset_code || ""}
-                  onChange={(e) => setDraft((d) => ({ ...d, asset_code: e.target.value }))}
-                />
-              </label>
-              <label className="block sm:col-span-2">
                 <span className="text-xs font-medium text-slate-600">Name *</span>
                 <input
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 mt-1"
@@ -1618,7 +1798,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
                   onChange={(e) => setDraft((d) => ({ ...d, qr_code_payload: e.target.value }))}
                 />
               </label>
-              <label className="block sm:col-span-2">
+              <label className="block sm:col-span-2 order-first">
                 <span className="text-xs font-medium text-slate-600">Category</span>
                 <select
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 mt-1"
@@ -1628,6 +1808,7 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
                     const cat = id ? categoryById.get(id) : undefined;
                     setDraft((d) => {
                       const next: Partial<FaAsset> = { ...d, category_id: id };
+                      if (assetModal === "add") next.asset_code = cat ? nextAssetCode(assetCodePrefix(cat.name), assets) : "";
                       if (cat) {
                         if (cat.default_useful_life_months != null && cat.default_useful_life_months > 0) {
                           next.useful_life_months = cat.default_useful_life_months;
@@ -1651,8 +1832,18 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
                   ))}
                 </select>
                 <span className="text-[11px] text-slate-500">
-                  If the category has default useful life or RB rate, those fields update when you pick the category.
+                  Choose this first to generate the asset tag and apply category depreciation defaults.
                 </span>
+              </label>
+              <label className="block order-first">
+                <span className="text-xs font-medium text-slate-600">Asset code / tag *</span>
+                <input
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 mt-1"
+                  value={draft.asset_code || ""}
+                  onChange={(e) => setDraft((d) => ({ ...d, asset_code: e.target.value }))}
+                  placeholder="Choose a category first"
+                />
+                <span className="mt-1 block text-[11px] text-slate-500">Generated from the category; editable if needed.</span>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">Branch</span>
@@ -1736,16 +1927,19 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
                 <span className={`mt-1 block text-[11px] ${assetClassification(Number(draft.cost) || 0, capitalizationThreshold) === "small_asset" ? "text-amber-700" : "text-emerald-700"}`}>{assetClassification(Number(draft.cost) || 0, capitalizationThreshold) === "small_asset" ? `Below UGX ${capitalizationThreshold.toLocaleString()}: tracked as a small asset and expensed (not capitalized).` : `UGX ${capitalizationThreshold.toLocaleString()} or more: eligible for capitalization and depreciation.`}</span>
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-slate-600">Funding source</span>
+                <span className="text-xs font-medium text-slate-600">Funding account</span>
                 <SearchableCombobox
-                  value={draft.funding_source || ""}
-                  onChange={(funding_source) => setDraft((d) => ({ ...d, funding_source }))}
+                  value={draft.funding_gl_account_id || ""}
+                  onChange={(funding_gl_account_id) => setDraft((d) => {
+                    const account = fundingAccounts.find((row) => row.id === funding_gl_account_id);
+                    return { ...d, funding_gl_account_id, funding_source: account ? `${account.account_code} — ${account.account_name}` : null };
+                  })}
                   options={fundingSourceOptions}
-                  allowCustomValue
-                  placeholder="Select or enter funding source"
-                  inputAriaLabel="Funding source"
+                  placeholder="Select the credited GL account"
+                  inputAriaLabel="Funding account"
                   className="mt-1"
                 />
+                <span className="mt-1 block text-[11px] text-slate-500">This is the Chart of Accounts account credited on capitalization (e.g. cash, bank, director’s loan).</span>
               </label>
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">In-service date</span>
@@ -1861,7 +2055,26 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
           <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl">
             <h3 className="font-semibold text-slate-900 mb-2 capitalize">{actionModal.type}</h3>
             <p className="text-sm text-slate-600 mb-4">{actionModal.asset.name}</p>
-            {actionModal.type === "dispose" ? (
+            {actionModal.type === "correct_capitalization_date" ? (
+              <>
+                <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">This does not edit the original journal. BOAT posts an audited reversal on the original capitalization date, then posts a replacement capitalization journal on the date below.</p>
+                <label className="block text-sm">
+                  Correct capitalization date
+                  <input
+                    type="date"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 mt-1"
+                    value={actionDate}
+                    onChange={(e) => setActionDate(e.target.value)}
+                  />
+                </label>
+                {actionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{actionError}</p>}
+              </>
+            ) : actionModal.type === "correct_capitalization_account" ? (
+              <>
+                <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">This posts an audited reversal of the existing capitalization and a replacement on the same date using the current category cost account. Confirm that Motor Vehicles is mapped to 1404 before posting.</p>
+                {actionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{actionError}</p>}
+              </>
+            ) : actionModal.type === "dispose" ? (
               <label className="block text-sm">
                 Proceeds (cash)
                 <input
@@ -1888,10 +2101,11 @@ export function FixedAssetsPage({ readOnly }: { readOnly?: boolean }) {
               </button>
               <button
                 type="button"
-                className="px-4 py-2 bg-slate-900 text-white rounded-lg"
-                onClick={submitLifecycleAction}
+                disabled={actionSaving}
+                className="px-4 py-2 bg-slate-900 text-white rounded-lg disabled:opacity-50"
+                onClick={actionModal.type === "correct_capitalization_date" ? () => void correctCapitalizationDate() : actionModal.type === "correct_capitalization_account" ? () => void correctCapitalizationAccount() : submitLifecycleAction}
               >
-                Confirm
+                {actionModal.type === "correct_capitalization_date" || actionModal.type === "correct_capitalization_account" ? actionSaving ? "Posting…" : "Post correction" : "Confirm"}
               </button>
             </div>
           </div>

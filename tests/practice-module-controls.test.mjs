@@ -27,3 +27,9 @@ test("practice migrations enforce organization ownership and engagement financia
   assert.match(finance, /practice_engagement_id/);
   assert.match(hardening, /lower\(s\.role\) IN/);
 });
+
+test("practice performance migration supports the main register and reconciliation filters", () => {
+  const migration = read("supabase/migrations/20261210120000_practice_performance_indexes.sql");
+  assert.match(migration, /idx_practice_engagements_org_created/);
+  assert.match(migration, /idx_practice_reconciliation_client_source_date/);
+});

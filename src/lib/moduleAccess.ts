@@ -36,6 +36,7 @@ export type ModuleId =
   | "school_fixed_deposit"
   | "vsla"
   | "payroll"
+  | "efris"
   | "budget"
   | "wallet"
   | "treasury"
@@ -107,6 +108,7 @@ const MODULE_AUDIENCE: Record<ModuleId, ModuleAudience> = {
   school_fixed_deposit: "school",
   vsla: "vsla",
   payroll: "both",
+  efris: "both",
   budget: "both",
   wallet: "both",
   treasury: "both",
@@ -151,6 +153,7 @@ const MODULE_REQUIRES_SUBSCRIPTION: Record<ModuleId, boolean> = {
   school_fixed_deposit: true,
   vsla: true,
   payroll: true,
+  efris: true,
   budget: true,
   wallet: true,
   treasury: true,
@@ -225,6 +228,8 @@ export function getModuleAccess(input: {
   enableWallet?: boolean;
   /** Platform: Payroll module toggle. */
   enablePayroll?: boolean;
+  /** Platform: EFRIS fiscalisation module toggle. */
+  enableEfris?: boolean;
   /** Platform: BOAT Market entitlement. */
   enableMarketplace?: boolean;
   /** Platform: Budget module toggle. */
@@ -268,6 +273,7 @@ export function getModuleAccess(input: {
     enableCommunications,
     enableWallet,
     enablePayroll,
+    enableEfris,
     enableMarketplace,
     enableBudget,
     enableTreasury,
@@ -416,6 +422,14 @@ export function getModuleAccess(input: {
       visible: false,
       readOnly: true,
       blockedReason: "Payroll is not enabled for this organization. Ask a platform admin to turn it on.",
+    };
+  }
+
+  if (moduleId === "efris" && enableEfris !== true) {
+    return {
+      visible: false,
+      readOnly: true,
+      blockedReason: "EFRIS is not enabled for this organization. Ask a platform admin to turn it on.",
     };
   }
 
@@ -675,6 +689,7 @@ export function pageToModuleId(page: string): ModuleId | null {
   if (page === "financial_modelling_studio") return null;
   if (page === "asset_verification") return "asset_verification";
   if (page === "image_document_converter") return null;
+  if (page.startsWith("efris_")) return "efris";
   if (page === "system_integrations") return null;
   if (page === "ecosystem") return "admin";
   if (page === "marketplace") return "marketplace";
@@ -771,6 +786,9 @@ export function pageToModuleId(page: string): ModuleId | null {
     "accounting_cost_allocation",
     "cash_control_center",
     "financial_close_workspace",
+    "efris_management",
+    "efris_module_extensions",
+    "efris_validation",
   ].includes(page)) return "accounting";
   if (page === "accounting_bank_reconciliation") return "reconciliation";
   if (["accounting_budgeting", "reports_budget_variance"].includes(page)) return "budget";

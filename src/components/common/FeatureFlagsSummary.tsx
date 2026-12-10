@@ -6,6 +6,7 @@ export function FeatureFlagsSummary({ compact = false }: { compact?: boolean }) 
   const disabled = useMemo(() => {
     const out: string[] = [];
     if (user?.enable_payroll === false) out.push("Payroll");
+    if (user?.enable_efris === false) out.push("EFRIS");
     if (user?.enable_budget === false) out.push("Budget");
     if (
       (user?.business_type === "hotel" || user?.business_type === "mixed") &&

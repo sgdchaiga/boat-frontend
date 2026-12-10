@@ -139,3 +139,9 @@ test("member app exposes secure transfer, QR, and mini-app payment entry points"
     /Mini-app service registry/,
   ]) assert.match(page, expected);
 });
+
+test("mobile-money gateway attempts are read-only to authenticated users", async () => {
+  const migration = await source("supabase/migrations/20261114120000_mobile_money_attempts_gateway_write_only.sql");
+  assert.match(migration, /DROP POLICY IF EXISTS "mobile_money_attempts_write_same_org"/);
+  assert.doesNotMatch(migration, /CREATE POLICY[\s\S]*mobile_money_attempts.*FOR (ALL|UPDATE|INSERT|DELETE)[\s\S]*TO authenticated/i);
+});

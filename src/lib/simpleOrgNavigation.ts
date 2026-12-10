@@ -153,6 +153,7 @@ export function buildSimpleOrgNavigation(args: BuildSimpleOrgNavArgs): NavItem[]
       ...(canManageAccounting ? [
         { name: "Opening balances", page: "data_migration" } as NavChild,
         { name: "Period closing", page: "admin" } as NavChild,
+        { name: "EFRIS", page: "efris_management" } as NavChild,
       ] : []),
     ];
     return [
@@ -275,6 +276,8 @@ export function buildSimpleOrgNavigation(args: BuildSimpleOrgNavArgs): NavItem[]
     ...(isHotelOrMixed ? [{ name: "Guest billing", page: "billing" as const }] : []),
     ...(isHotelOrMixed ? [{ name: "Room reconciliation", page: "reports_room_billing" as const }] : []),
     { name: transactionsMoneyInLabel, page: "transactions" },
+    /** Controlled journals are also used for non-sales receipts, corrections and capital introductions. */
+    { name: "Manual journals", page: "accounting_manual" },
     ...(allowWallet ? [{ name: "Wallet", page: "wallet" as const }] : []),
   ];
 
@@ -391,6 +394,11 @@ export function buildSimpleOrgNavigation(args: BuildSimpleOrgNavArgs): NavItem[]
   }
   core.push(
     { name: "Stock", icon: Package, children: stock },
+    ...(canManageAccounting ? [{
+      name: "Accounting",
+      icon: Calculator,
+      children: [{ name: "EFRIS", page: "efris_management" }],
+    } as NavItem] : []),
     ...(allowManufacturing
       ? [{
           name: "Manufacturing",

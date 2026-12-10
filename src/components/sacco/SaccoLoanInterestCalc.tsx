@@ -2,30 +2,26 @@ import React, { useState, useMemo } from 'react';
 import { useAppContext } from '@/contexts/AppContext';
 import { Calculator, AlertTriangle, TrendingUp } from 'lucide-react';
 import { PageNotes } from '@/components/common/PageNotes';
+import { calculateLoanInterestAccrual } from '@/lib/saccoLoanMath';
 
 const LoanInterestCalc: React.FC = () => {
   const { loans, formatCurrency } = useAppContext();
   const activeLoans = loans.filter(l => l.status === 'disbursed');
 
-  const [calcDate, setCalcDate] = useState('2026-03-03');
+  const [calcDate, setCalcDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [penaltyRate, setPenaltyRate] = useState('2');
 
   const calculations = useMemo(() => {
     return activeLoans.map(loan => {
-      const dailyRate = loan.interestRate / 100 / 365;
-      const dailyInterest = Math.round(loan.balance * dailyRate);
-      const monthlyAccrual = Math.round(loan.balance * loan.interestRate / 100 / 12);
-
-      // Simulate days since last payment
-      const daysSincePayment = Math.floor(Math.random() * 45) + 1;
-      const isOverdue = daysSincePayment > 30;
-      const overdueDays = isOverdue ? daysSincePayment - 30 : 0;
+      const accrual = calculateLoanInterestAccrual(loan, calcDate);
+      const dailyInterest = Math.round(loan.balance * accrual.effectiveAnnualRate / 100 / 365);
+      const monthlyAccrual = Math.round(loan.balance * accrual.effectiveAnnualRate / 100 / 12);
+      const isOverdue = accrual.lifecycle !== 'normal';
+      const overdueDays = accrual.lifecycle === 'normal' ? 0 : accrual.accruedDays;
       const penalty = isOverdue ? Math.round(loan.balance * parseFloat(penaltyRate) / 100 / 12) : 0;
-      const accruedInterest = dailyInterest * daysSincePayment;
 
       return {
-        ...loan, dailyInterest, monthlyAccrual, daysSincePayment,
-        isOverdue, overdueDays, penalty, accruedInterest,
+        ...loan, dailyInterest, monthlyAccrual, isOverdue, overdueDays, penalty, ...accrual,
       };
     });
   }, [activeLoans, calcDate, penaltyRate]);
@@ -40,7 +36,7 @@ const LoanInterestCalc: React.FC = () => {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-bold text-slate-900">Loan Interest Calculation</h1>
         <PageNotes ariaLabel="Loan interest calculation help">
-          <p>Daily interest accrual and penalty computation.</p>
+          <p>Normal interest runs to the contractual term. A separate post-term rate then applies only for its configured months; interest is zero after that cap.</p>
         </PageNotes>
       </div>
 
@@ -89,7 +85,7 @@ const LoanInterestCalc: React.FC = () => {
           <table className="w-full">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100">
-                {['Loan ID', 'Member', 'Balance', 'Rate', 'Daily Interest', 'Days', 'Accrued', 'Penalty', 'Status'].map(h => (
+                {['Loan ID', 'Member', 'Balance', 'Rate / phase', 'Daily Interest', 'Days', 'Accrued', 'Penalty', 'Status'].map(h => (
                   <th key={h} className="px-3 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{h}</th>
                 ))}
               </tr>
@@ -100,15 +96,13 @@ const LoanInterestCalc: React.FC = () => {
                   <td className="px-3 py-2.5 text-sm font-mono">{c.id}</td>
                   <td className="px-3 py-2.5 text-sm font-medium">{c.memberName}</td>
                   <td className="px-3 py-2.5 text-sm">{formatCurrency(c.balance)}</td>
-                  <td className="px-3 py-2.5 text-sm">{c.interestRate}%</td>
+                  <td className="px-3 py-2.5 text-sm">{c.effectiveAnnualRate}%<span className="block text-xs text-slate-500">{c.lifecycle === 'normal' ? 'Normal term' : c.lifecycle === 'post_term' ? 'Post-term' : 'Stopped'}</span></td>
                   <td className="px-3 py-2.5 text-sm font-medium text-blue-600">{formatCurrency(c.dailyInterest)}</td>
-                  <td className="px-3 py-2.5 text-sm">{c.daysSincePayment}d</td>
+                  <td className="px-3 py-2.5 text-sm">{c.accruedDays}d</td>
                   <td className="px-3 py-2.5 text-sm font-medium text-emerald-600">{formatCurrency(c.accruedInterest)}</td>
                   <td className="px-3 py-2.5 text-sm font-medium text-red-600">{c.penalty > 0 ? formatCurrency(c.penalty) : '-'}</td>
                   <td className="px-3 py-2.5">
-                    {c.isOverdue ? (
-                      <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full font-medium">Overdue ({c.overdueDays}d)</span>
-                    ) : (
+                    {c.lifecycle === 'stopped' ? <span className="px-2 py-0.5 bg-slate-200 text-slate-700 text-xs rounded-full font-medium">Interest stopped</span> : c.lifecycle === 'post_term' ? <span className="px-2 py-0.5 bg-amber-100 text-amber-700 text-xs rounded-full font-medium">Post-term to {c.postTermEndsOn}</span> : (
                       <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 text-xs rounded-full font-medium">Current</span>
                     )}
                   </td>

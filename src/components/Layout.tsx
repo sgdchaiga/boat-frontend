@@ -380,6 +380,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
   const enableAssetVerification =
     businessType === 'accounting_practice' || user?.enable_asset_verification === true;
   const enablePayroll = user?.enable_payroll !== false;
+  const enableEfris = user?.enable_efris === true;
   const allowMarketplace = user?.enable_marketplace === true;
   const enableBudget = user?.enable_budget !== false;
   const enableTreasury = user?.enable_treasury !== false;
@@ -568,6 +569,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
           { name: 'Loan reports', page: SACCOPRO_PAGE.loanReports, state: { loanReportTab: 'summary' } },
           { name: 'Savings reports', page: SACCOPRO_PAGE.savingsReports },
           { name: 'Financial summaries', page: SACCOPRO_PAGE.financialSummaries },
+          { name: 'Annual accounts', page: SACCOPRO_PAGE.annualAccounts },
         ],
       },
       {
@@ -786,6 +788,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
             ? [
                 { name: "Performance", page: SACCOPRO_PAGE.performanceDashboard },
                 { name: "Financial statements", page: SACCOPRO_PAGE.financialSummaries },
+                  { name: "Annual accounts", page: SACCOPRO_PAGE.annualAccounts },
               ]
             : []),
         ],
@@ -1058,6 +1061,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
         { name: 'Cost Allocation', page: 'accounting_cost_allocation' },
         { name: 'Data migration', page: 'data_migration' },
         { name: 'Cash & Float Reconciliation', page: 'accounting_bank_reconciliation' },
+        { name: 'EFRIS', page: 'efris_management' },
         ...(enableFixedAssets ? [{ name: 'Fixed assets', page: 'fixed_assets' as const }] : []),
       ],
     },
@@ -1117,6 +1121,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
           { name: 'Fines & Social Fund', page: VSLA_PAGE.finesSocial },
           { name: 'Cashbox', page: VSLA_PAGE.cashbox },
           { name: 'Share-Out', page: VSLA_PAGE.shareOut },
+          { name: 'Carry balances forward', page: VSLA_PAGE.balanceCarryForward },
         ],
       },
       {
@@ -1720,6 +1725,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
         enableCommunications: allowCommunications,
         enableWallet: allowWallet,
         enablePayroll: allowPayroll,
+        enableEfris,
         enableMarketplace: allowMarketplace,
         enableBudget: allowBudget,
         enableTreasury,
@@ -1803,6 +1809,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       enableCommunications: allowCommunications,
       enableWallet: allowWallet,
       enablePayroll: allowPayroll,
+      enableEfris,
       enableMarketplace: allowMarketplace,
       enableBudget: allowBudget,
       enableTreasury,

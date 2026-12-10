@@ -24,6 +24,7 @@ type Org = {
   enable_communications?: boolean | null;
   enable_wallet?: boolean | null;
   enable_payroll?: boolean | null;
+  enable_efris?: boolean | null;
   enable_marketplace?: boolean | null;
   enable_budget?: boolean | null;
   enable_treasury?: boolean | null;
@@ -215,6 +216,7 @@ export function PlatformOrganizationsPage() {
   const [editEnableCommunications, setEditEnableCommunications] = useState(true);
   const [editEnableWallet, setEditEnableWallet] = useState(true);
   const [editEnablePayroll, setEditEnablePayroll] = useState(true);
+  const [editEnableEfris, setEditEnableEfris] = useState(false);
   const [editEnableMarketplace, setEditEnableMarketplace] = useState(false);
   const [editEnableBudget, setEditEnableBudget] = useState(true);
   const [editEnableTreasury, setEditEnableTreasury] = useState(true);
@@ -283,6 +285,7 @@ export function PlatformOrganizationsPage() {
     orgId: string,
     key:
       | "enable_payroll"
+      | "enable_efris"
       | "enable_marketplace"
       | "enable_budget"
       | "enable_treasury"
@@ -674,6 +677,7 @@ export function PlatformOrganizationsPage() {
     setEditEnableCommunications(org.enable_communications !== false);
     setEditEnableWallet(org.enable_wallet !== false);
     setEditEnablePayroll(org.enable_payroll !== false);
+    setEditEnableEfris(org.enable_efris === true);
     setEditEnableMarketplace(org.enable_marketplace === true);
     setEditEnableBudget(org.enable_budget !== false);
     setEditEnableTreasury(org.enable_treasury !== false);
@@ -732,6 +736,7 @@ export function PlatformOrganizationsPage() {
         enable_communications: editEnableCommunications,
         enable_wallet: editEnableWallet,
         enable_payroll: editEnablePayroll,
+        enable_efris: editEnableEfris,
         enable_marketplace: editEnableMarketplace,
         enable_budget: editEnableBudget,
         enable_treasury: editEnableTreasury,
@@ -921,6 +926,7 @@ export function PlatformOrganizationsPage() {
                 <th className="text-left p-3 font-semibold text-slate-700">BOAT version</th>
                 <th className="text-left p-3 font-semibold text-slate-700">Staff</th>
                 <th className="text-left p-3 font-semibold text-slate-700">Payroll</th>
+                <th className="text-left p-3 font-semibold text-slate-700">EFRIS</th>
                 <th className="text-left p-3 font-semibold text-slate-700">Marketplace</th>
                 <th className="text-left p-3 font-semibold text-slate-700">Cashbook mode</th>
                 <th className="text-left p-3 font-semibold text-slate-700">Assistant</th>
@@ -941,7 +947,7 @@ export function PlatformOrganizationsPage() {
             <tbody>
               {filteredOrgs.length === 0 ? (
                 <tr>
-                  <td colSpan={20} className="p-8 text-center text-slate-600 text-sm">
+                  <td colSpan={21} className="p-8 text-center text-slate-600 text-sm">
                     {orgSearch.trim()
                       ? "No organizations match your search."
                       : "No organizations yet."}
@@ -973,6 +979,26 @@ export function PlatformOrganizationsPage() {
                           className="text-xs px-2 py-0.5 rounded border border-slate-300 hover:bg-slate-50"
                         >
                           {org.enable_payroll === false ? "Turn On" : "Turn Off"}
+                        </button>
+                      </div>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
+                            org.enable_efris === true
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-red-100 text-red-800"
+                          }`}
+                        >
+                          {org.enable_efris === true ? "On" : "Off"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleOrgModule(org.id, "enable_efris", org.enable_efris !== true)}
+                          className="text-xs px-2 py-0.5 rounded border border-slate-300 hover:bg-slate-50"
+                        >
+                          {org.enable_efris === true ? "Turn Off" : "Turn On"}
                         </button>
                       </div>
                     </td>
@@ -1590,6 +1616,14 @@ export function PlatformOrganizationsPage() {
                   onChange={(e) => setEditEnablePayroll(e.target.checked)}
                 />
                 Enable Payroll module
+              </label>
+              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editEnableEfris}
+                  onChange={(e) => setEditEnableEfris(e.target.checked)}
+                />
+                Enable EFRIS fiscalisation module
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                 <input

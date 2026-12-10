@@ -42,6 +42,8 @@ type DbLoan = {
   status: string;
   interest_rate: number;
   term_months: number;
+  post_term_interest_months?: number | null;
+  post_term_interest_rate?: number | null;
   monthly_payment: number;
   approval_stage: number;
   purpose: string;
@@ -65,6 +67,8 @@ type DbProduct = {
   loan_code?: string | null;
   interest_rate: number;
   max_term_months: number;
+  post_term_interest_months?: number | null;
+  post_term_interest_rate?: number | null;
   min_amount: number;
   max_amount: number;
   interest_basis: string;
@@ -91,6 +95,8 @@ export function mapLoanFromRow(row: DbLoan): Loan {
     status: row.status as LoanStatus,
     interestRate: Number(row.interest_rate),
     term: Number(row.term_months),
+    postTermInterestMonths: Math.max(0, Number(row.post_term_interest_months ?? 0)),
+    postTermInterestRate: Math.max(0, Number(row.post_term_interest_rate ?? 0)),
     monthlyPayment: Number(row.monthly_payment),
     approvalStage: Number(row.approval_stage),
     purpose: row.purpose ?? "",
@@ -142,6 +148,8 @@ export function mapProductFromRow(row: DbProduct): LoanProduct {
     loanCode,
     interestRate: Number(row.interest_rate),
     maxTerm: Number(row.max_term_months),
+    postTermInterestMonths: Math.max(0, Number(row.post_term_interest_months ?? 0)),
+    postTermInterestRate: Math.max(0, Number(row.post_term_interest_rate ?? 0)),
     minAmount: Number(row.min_amount),
     maxAmount: Number(row.max_amount),
     interestBasis: row.interest_basis as "flat" | "declining",
@@ -161,6 +169,7 @@ export function mapMemberFromRow(row: {
   savings_balance?: number | null;
   shares_balance?: number | null;
   join_date?: string | null;
+  date_of_birth?: string | null;
   created_at?: string;
 }): Member {
   const jd =
@@ -175,6 +184,7 @@ export function mapMemberFromRow(row: {
     savingsBalance: Number(row.savings_balance ?? 0),
     sharesBalance: Number(row.shares_balance ?? 0),
     joinDate: jd,
+    dateOfBirth: row.date_of_birth?.slice(0, 10) ?? null,
     phone: row.phone?.trim() || undefined,
   };
 }
@@ -652,6 +662,8 @@ export async function insertLoanRow(payload: {
     status: payload.status,
     interest_rate: payload.interest_rate,
     term_months: payload.term_months,
+    post_term_interest_months: payload.post_term_interest_months ?? 0,
+    post_term_interest_rate: payload.post_term_interest_rate ?? 0,
     monthly_payment: payload.monthly_payment,
     approval_stage: payload.approval_stage,
     purpose: payload.purpose,
@@ -793,6 +805,8 @@ export async function replaceLoanProductsForOrg(organizationId: string, products
     name: p.name,
     interest_rate: p.interestRate,
     max_term_months: p.maxTerm,
+    post_term_interest_months: p.postTermInterestMonths,
+    post_term_interest_rate: p.postTermInterestRate,
     min_amount: p.minAmount,
     max_amount: p.maxAmount,
     interest_basis: p.interestBasis,

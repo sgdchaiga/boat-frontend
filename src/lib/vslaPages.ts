@@ -19,6 +19,7 @@ export const VSLA_PAGE = {
   learningCentre: "vsla_learning_centre",
   institutionalOverview: "vsla_institutional_overview",
   memberStatement: "vsla_member_statement",
+  balanceCarryForward: "vsla_balance_carry_forward",
 } as const;
 
 export type VslaPageId = (typeof VSLA_PAGE)[keyof typeof VSLA_PAGE];

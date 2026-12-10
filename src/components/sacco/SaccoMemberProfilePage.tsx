@@ -4,6 +4,7 @@ import { useAppContext } from "@/contexts/AppContext";
 import { SACCOPRO_PAGE } from "@/lib/saccoproPages";
 import { PageNotes } from "@/components/common/PageNotes";
 import { ArrowDownLeft, ClipboardList, CreditCard, Landmark, Loader2, PiggyBank, Wallet } from "lucide-react";
+import { fetchSavingsAccountsList, type SaccoSavingsAccountListRow } from "@/lib/saccoSavingsAccountsList";
 
 type Props = {
   memberIdFromNav?: string;
@@ -31,6 +32,8 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
   const readOnly = user?.role !== "admin" && user?.role !== "manager";
 
   const [memberId, setMemberId] = useState(memberIdFromNav ?? "");
+  const [savingsAccounts, setSavingsAccounts] = useState<SaccoSavingsAccountListRow[]>([]);
+  const [selectedCashbookId, setSelectedCashbookId] = useState<string | null>(null);
 
   useEffect(() => {
     setMemberId(memberIdFromNav ?? "");
@@ -41,6 +44,11 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
       void refreshSaccoWorkspace();
     }
   }, [members.length, saccoLoading, refreshSaccoWorkspace]);
+
+  useEffect(() => {
+    if (!user?.organization_id) return;
+    void fetchSavingsAccountsList(user.organization_id).then(setSavingsAccounts).catch(() => setSavingsAccounts([]));
+  }, [user?.organization_id]);
 
   const member = members.find((m) => m.id === memberId);
 
@@ -59,6 +67,18 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
 
   const savingsLines = useMemo(() => memberCashbook.filter(looksSavingsLine), [memberCashbook]);
   const loanLines = useMemo(() => memberCashbook.filter(looksLoanLine), [memberCashbook]);
+  const memberSavingsAccounts = useMemo(() => savingsAccounts.filter((account) => account.sacco_member_id === memberId), [savingsAccounts, memberId]);
+  const hasRegisteredSavingsAccounts = memberSavingsAccounts.length > 0;
+  const registeredSavingsBalance = memberSavingsAccounts
+    .filter((account) => account.is_active)
+    .reduce((sum, account) => sum + Number(account.balance || 0), 0);
+  const registeredSharesBalance = memberSavingsAccounts
+    .filter((account) => account.is_active && account.savings_product_code.trim().toUpperCase().startsWith("SHA"))
+    .reduce((sum, account) => sum + Number(account.balance || 0), 0);
+  const displayedSavingsBalance = hasRegisteredSavingsAccounts ? registeredSavingsBalance : Number(member?.savingsBalance ?? 0);
+  const hasRegisteredSharesAccount = memberSavingsAccounts.some((account) => account.is_active && account.savings_product_code.trim().toUpperCase().startsWith("SHA"));
+  const displayedSharesBalance = hasRegisteredSharesAccount ? registeredSharesBalance : Number(member?.sharesBalance ?? 0);
+  const selectedCashbook = memberCashbook.find((entry) => entry.id === selectedCashbookId) ?? null;
 
   return (
     <div className="space-y-6">
@@ -116,11 +136,11 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
               <p className="text-[10px] uppercase font-semibold text-slate-400">Shares</p>
-              <p className="text-lg font-bold text-slate-900 tabular-nums">{formatCurrency(member.sharesBalance)}</p>
+              <p className="text-lg font-bold text-slate-900 tabular-nums">{formatCurrency(displayedSharesBalance)}</p>
             </div>
             <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 shadow-sm">
-              <p className="text-[10px] uppercase font-semibold text-emerald-800">Ordinary savings</p>
-              <p className="text-lg font-bold text-emerald-900 tabular-nums">{formatCurrency(member.savingsBalance)}</p>
+              <p className="text-[10px] uppercase font-semibold text-emerald-800">Savings accounts</p>
+              <p className="text-lg font-bold text-emerald-900 tabular-nums">{formatCurrency(displayedSavingsBalance)}</p>
             </div>
             <div className="rounded-xl border border-violet-100 bg-violet-50/50 p-4 shadow-sm sm:col-span-2">
               <p className="text-[10px] uppercase font-semibold text-violet-800">Loan accounts</p>
@@ -135,6 +155,12 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
               </button>
             </div>
           </div>
+
+          <section className="rounded-xl border border-slate-100 bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-3"><h2 className="text-sm font-bold text-slate-900">Member details</h2></div>
+            <div className="grid gap-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-5"><div><span className="block text-xs text-slate-500">Member number</span><b>{member.memberNumber}</b></div><div><span className="block text-xs text-slate-500">Date of birth</span><b>{member.dateOfBirth || "—"}</b></div><div><span className="block text-xs text-slate-500">Membership opened</span><b>{member.joinDate || "—"}</b></div><div><span className="block text-xs text-slate-500">Shares</span><b>{formatCurrency(displayedSharesBalance)}</b></div><div><span className="block text-xs text-slate-500">Total savings</span><b>{formatCurrency(displayedSavingsBalance)}</b></div></div>
+            <div className="border-t border-slate-100 px-4 py-3"><p className="mb-2 text-xs font-semibold uppercase text-slate-500">Savings accounts</p>{memberSavingsAccounts.length === 0 ? <p className="text-sm text-slate-500">No savings account is linked.</p> : <div className="flex flex-wrap gap-2">{memberSavingsAccounts.map((account) => <span key={account.id} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-950"><b>{account.account_number}</b> · {account.savings_product_code} · {formatCurrency(account.balance)}</span>)}</div>}</div>
+          </section>
 
           <section className="rounded-xl border border-slate-100 bg-white shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2 bg-slate-50/80">
@@ -180,7 +206,7 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
             </div>
             <div className="p-4 text-sm text-slate-700">
               <p>
-                Rolled-up ordinary savings balance: <strong>{formatCurrency(member.savingsBalance)}</strong>. Detailed
+                Current savings-account balance: <strong>{formatCurrency(displayedSavingsBalance)}</strong>. Detailed
                 product accounts appear under <strong>Savings → Accounts</strong>.
               </p>
               <button
@@ -215,6 +241,7 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
               Lines linked to this member in the SACCO workspace cashbook — view only. Receipts tagged with savings or loan wording are
               grouped below for convenience.
             </p>
+            <div className="border-b border-slate-100 px-4 py-2"><button type="button" onClick={() => navigate?.(SACCOPRO_PAGE.cashbook, { cashbookView: "journal", memberId })} className="text-xs font-semibold text-violet-700 hover:underline">Open this member&apos;s cashbook →</button></div>
             <div className="grid md:grid-cols-2 gap-4 p-4">
               <div>
                 <h3 className="text-xs font-bold text-emerald-800 mb-2 flex items-center gap-1">
@@ -223,12 +250,12 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
                 <ul className="max-h-56 overflow-y-auto text-xs space-y-2 divide-y divide-slate-50">
                   {savingsLines.length === 0 && <li className="text-slate-400 py-2">None detected.</li>}
                   {savingsLines.slice(0, 40).map((e) => (
-                    <li key={e.id} className="pt-2">
+                    <li key={e.id} className="pt-2"><button type="button" onClick={() => setSelectedCashbookId(e.id)} className="w-full text-left hover:text-emerald-800">
                       <span className="text-slate-400">{e.date}</span> — {e.description}
                       <div className="tabular-nums text-slate-800">
                         DR {formatCurrency(e.debit)} · CR {formatCurrency(e.credit)}
                       </div>
-                    </li>
+                    </button></li>
                   ))}
                 </ul>
               </div>
@@ -239,17 +266,18 @@ const SaccoMemberProfilePage: React.FC<Props> = ({ memberIdFromNav, navigate }) 
                 <ul className="max-h-56 overflow-y-auto text-xs space-y-2 divide-y divide-slate-50">
                   {loanLines.length === 0 && <li className="text-slate-400 py-2">None detected.</li>}
                   {loanLines.slice(0, 40).map((e) => (
-                    <li key={e.id} className="pt-2">
+                    <li key={e.id} className="pt-2"><button type="button" onClick={() => setSelectedCashbookId(e.id)} className="w-full text-left hover:text-violet-800">
                       <span className="text-slate-400">{e.date}</span> — {e.description}
                       <div className="tabular-nums text-slate-800">
                         DR {formatCurrency(e.debit)} · CR {formatCurrency(e.credit)}
                       </div>
-                    </li>
+                    </button></li>
                   ))}
                 </ul>
               </div>
             </div>
           </section>
+          {selectedCashbook && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"><section className="w-full max-w-lg rounded-xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><h2 className="font-bold text-slate-900">Cashbook transaction</h2><p className="text-xs text-slate-500">{selectedCashbook.date} · {selectedCashbook.reference || "No reference"}</p></div><button type="button" onClick={() => setSelectedCashbookId(null)} className="text-sm text-slate-500 hover:text-slate-900">Close</button></div><dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><div className="col-span-2"><dt className="text-xs text-slate-500">Description</dt><dd>{selectedCashbook.description}</dd></div><div><dt className="text-xs text-slate-500">Category</dt><dd>{selectedCashbook.category || "—"}</dd></div><div><dt className="text-xs text-slate-500">Transaction type</dt><dd>{selectedCashbook.credit > 0 ? "Credit" : "Debit"}</dd></div><div><dt className="text-xs text-slate-500">Debit</dt><dd>{formatCurrency(selectedCashbook.debit)}</dd></div><div><dt className="text-xs text-slate-500">Credit</dt><dd>{formatCurrency(selectedCashbook.credit)}</dd></div><div><dt className="text-xs text-slate-500">Running balance</dt><dd>{formatCurrency(selectedCashbook.balance)}</dd></div></dl></section></div>}
         </>
       )}
     </div>

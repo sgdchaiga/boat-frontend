@@ -22,6 +22,7 @@
     "test:manufacturing": "node --test tests/manufacturing-controls.test.mjs",
     "test:assistant": "node --test tests/boat-assistant-controls.test.mjs",
     "test:hotel-regression": "node --test tests/hotel-included-breakfast-regression.test.mjs",
+    "test:efris": "node --test tests/efris-phase14-controls.test.mjs",
     "ci": "npm run typecheck && npm run build",
     "server:dev": "npm run dev --prefix server",
     "server:build": "npm run build --prefix server",

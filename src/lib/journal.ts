@@ -27,6 +27,7 @@ export type JournalReferenceType =
   | "expense"
   | "manual"
   | "fixed_asset_capitalization"
+  | "fixed_asset_capitalization_correction"
   | "fixed_asset_depreciation_run"
   | "fixed_asset_disposal"
   | "fixed_asset_revaluation"
@@ -929,6 +930,79 @@ async function resolveFixedAssetGlSlots(categoryId: string | null): Promise<{
   return mergeFixedAssetGlSlots(s, base.cash, catRow);
 }
 
+/** Resolve the credit account from the funding source selected on a fixed asset. */
+async function resolveFixedAssetFundingAccount(
+  organizationId: string | null,
+  fundingSource: string | null,
+  fundingAccountId: string | null,
+  defaultCashAccountId: string | null
+): Promise<{ accountId: string | null; label: string; error?: string }> {
+  const source = String(fundingSource || "Cash purchase").trim();
+  const normalizedSource = source.toLowerCase();
+  if (!organizationId) return { accountId: fundingAccountId || defaultCashAccountId, label: source };
+  if (fundingAccountId) return { accountId: fundingAccountId, label: source || "Selected funding account" };
+  if (!source || /^(cash|cash purchase)$/i.test(source)) return { accountId: defaultCashAccountId, label: "Cash purchase" };
+
+  const { data, error } = await filterByOrganizationId(
+    supabase.from("gl_accounts").select("*").order("account_code"),
+    organizationId,
+    false
+  );
+  if (error) return { accountId: null, label: source, error: error.message };
+  const accounts = normalizeGlAccountRows((data || []) as unknown[]).filter((account) => account.is_active);
+  const find = (patterns: RegExp[], types?: string[]) => accounts.find((account) => {
+    if (types && !types.includes(account.account_type)) return false;
+    const text = `${account.account_code} ${account.account_name} ${account.category || ""}`;
+    return patterns.some((pattern) => pattern.test(text));
+  })?.id ?? null;
+
+  let accountId: string | null = null;
+  if (/^bank transfer$/i.test(source)) {
+    accountId = accounts.find((account) => account.account_type === "asset" && account.category?.toLowerCase() === "bank")?.id
+      ?? find([/\bbank\b/i], ["asset"]);
+  } else if (/owner|shareholder|capital/.test(normalizedSource)) {
+    accountId = find([/owner|shareholder|capital/i], ["equity"]);
+  } else if (/director/.test(normalizedSource) && /loan/.test(normalizedSource)) {
+    accountId = find([/director.*loan|loan.*director/i], ["liability"]);
+  } else if (/bank loan/.test(normalizedSource)) {
+    accountId = find([/bank.*loan|loan/i], ["liability"]);
+  } else if (/grant|donor/.test(normalizedSource)) {
+    accountId = find([/grant|donor/i], ["liability", "equity"]);
+  } else if (/lease|hire purchase/.test(normalizedSource)) {
+    accountId = find([/lease|hire purchase/i], ["liability"]);
+  } else {
+    accountId = accounts.find((account) => account.account_code.toLowerCase() === normalizedSource || account.account_name.toLowerCase() === normalizedSource)?.id ?? null;
+  }
+
+  if (!accountId) {
+    return {
+      accountId: null,
+      label: source,
+      error: `No active GL account matches the funding source “${source}”. Configure an appropriate Bank, Directors' loan, loan, capital, grant or lease account before capitalizing.`,
+    };
+  }
+  return { accountId, label: source };
+}
+
+/** Fixed-asset journals must never reference another tenant's chart account. */
+async function validateFixedAssetJournalAccounts(
+  organizationId: string | null,
+  accountIds: string[]
+): Promise<string | null> {
+  if (!organizationId) return "No organization is available for this capitalization.";
+  const ids = [...new Set(accountIds.filter(Boolean))];
+  const { data, error } = await supabase
+    .from("gl_accounts")
+    .select("id,organization_id,is_active")
+    .eq("organization_id", organizationId)
+    .in("id", ids);
+  if (error) return error.message;
+  const valid = new Set((data || []).filter((row: { is_active?: boolean | null }) => row.is_active !== false).map((row: { id: string }) => row.id));
+  return valid.size === ids.length
+    ? null
+    : "The selected fixed-asset cost or funding account is not an active account in this organisation's chart. Update Admin → Journal account settings before capitalizing.";
+}
+
 async function resolveCategoryIdForFixedAssetEvent(eventId: string): Promise<string | null> {
   const { data: ev, error } = await supabase
     .from("fixed_asset_events")
@@ -944,39 +1018,119 @@ async function resolveCategoryIdForFixedAssetEvent(eventId: string): Promise<str
   return (asset as { category_id?: string | null } | null)?.category_id ?? null;
 }
 
-/** Capitalize: Dr Fixed asset cost, Cr Cash (or bank clearing). */
+/** Capitalize: Dr Fixed asset cost, Cr the asset's selected funding source. */
 export async function createJournalForFixedAssetCapitalization(
   assetId: string,
   amount: number,
   entryDate: string,
-  createdBy: string | null
+  createdBy: string | null,
+  reference: { type: JournalReferenceType; id: string } = { type: "fixed_asset_capitalization", id: assetId }
 ): Promise<JournalPostResult> {
   const { data: assetRow } = await supabase
     .from("fixed_assets")
-    .select("category_id")
+    .select("category_id,funding_source,funding_gl_account_id")
     .eq("id", assetId)
     .maybeSingle();
-  const cid = (assetRow as { category_id?: string | null } | null)?.category_id ?? null;
+  const asset = assetRow as { category_id?: string | null; funding_source?: string | null; funding_gl_account_id?: string | null } | null;
+  const cid = asset?.category_id ?? null;
+  const orgId = await resolveOrganizationId();
   const g = await resolveFixedAssetGlSlots(cid);
-  if (!g.cost || !g.cash) {
+  if (!g.cost) {
     return {
       ok: false,
       error:
-        "Configure Fixed assets — cost and Cash in Admin → Journal account settings before capitalizing.",
+        "Configure the Fixed assets — cost account in Admin → Journal account settings before capitalizing.",
     };
   }
+  const funding = await resolveFixedAssetFundingAccount(orgId, asset?.funding_source ?? null, asset?.funding_gl_account_id ?? null, g.cash);
+  if (!funding.accountId) return { ok: false, error: funding.error || "Choose a valid funding source before capitalizing." };
+  const accountError = await validateFixedAssetJournalAccounts(orgId, [g.cost, funding.accountId]);
+  if (accountError) return { ok: false, error: accountError };
   const a = roundMoney(amount);
   if (a <= 0) return { ok: false, error: "Capitalization amount must be positive." };
   return createJournalEntry({
     entry_date: entryDate,
     description: `Fixed asset capitalization`,
-    reference_type: "fixed_asset_capitalization",
-    reference_id: assetId,
+    reference_type: reference.type,
+    reference_id: reference.id,
     lines: [
       { gl_account_id: g.cost, debit: a, credit: 0, line_description: "PPE capitalization" },
-      { gl_account_id: g.cash, debit: 0, credit: a, line_description: "Payment / clearing" },
+      { gl_account_id: funding.accountId, debit: 0, credit: a, line_description: `Funding source: ${funding.label}` },
     ],
     created_by: createdBy,
+  });
+}
+
+/**
+ * Correct a posted capitalization date without granting direct journal editing.
+ * The original posting is reversed on its own date, then recreated on the corrected date.
+ */
+export async function correctFixedAssetCapitalizationDate(
+  assetId: string,
+  amount: number,
+  correctedDate: string,
+  createdBy: string | null
+): Promise<JournalPostResult> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(correctedDate)) return { ok: false, error: "Choose a valid capitalization date." };
+  const orgId = await resolveOrganizationId();
+  const { data: entries, error } = await filterByOrganizationId(
+    supabase
+      .from("journal_entries")
+      .select("id,entry_date")
+      .eq("reference_type", "fixed_asset_capitalization")
+      .eq("reference_id", assetId)
+      .eq("is_deleted", false)
+      .order("entry_date", { ascending: false })
+      .limit(1),
+    orgId,
+    false
+  );
+  if (error) return { ok: false, error: error.message };
+  const original = (entries || [])[0] as { entry_date?: string } | undefined;
+  if (!original?.entry_date) return { ok: false, error: "No posted capitalization journal was found for this asset." };
+  if (original.entry_date === correctedDate) return { ok: false, error: "The capitalization journal already has that date." };
+  return replaceFixedAssetCapitalization(assetId, amount, correctedDate, createdBy, `capitalization date corrected to ${correctedDate}`);
+}
+
+/** Reverse and recreate a fixed-asset capitalization using the current category GL mapping. */
+export async function replaceFixedAssetCapitalization(
+  assetId: string,
+  amount: number,
+  entryDate: string,
+  createdBy: string | null,
+  reason: string
+): Promise<JournalPostResult> {
+  const orgId = await resolveOrganizationId();
+  const { data: entries, error } = await filterByOrganizationId(
+    supabase
+      .from("journal_entries")
+      .select("id,entry_date")
+      .eq("reference_type", "fixed_asset_capitalization")
+      .eq("reference_id", assetId)
+      .eq("is_deleted", false)
+      .order("entry_date", { ascending: false })
+      .limit(1),
+    orgId,
+    false
+  );
+  if (error) return { ok: false, error: error.message };
+  const original = (entries || [])[0] as { entry_date?: string } | undefined;
+  if (!original?.entry_date) return { ok: false, error: "No posted capitalization journal was found for this asset." };
+  const reversal = await reverseJournalEntriesByReference(
+    "fixed_asset_capitalization",
+    assetId,
+    createdBy,
+    reason,
+    { entryDate: original.entry_date }
+  );
+  if (!reversal.ok) return reversal;
+  // The original capitalization remains in the audit trail, so reusing its
+  // reference would be idempotently returned by the journal RPC.  A correction
+  // therefore has its own source reference while the preceding manual journal
+  // reverses the original entry.
+  return createJournalForFixedAssetCapitalization(assetId, amount, entryDate, createdBy, {
+    type: "fixed_asset_capitalization_correction",
+    id: assetId,
   });
 }
 

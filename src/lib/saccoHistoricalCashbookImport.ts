@@ -78,7 +78,7 @@ export function planHistoricalCashbookRows(
   const loans = new Map(ctx.loans.filter(l => l.loan_number).map(l => [key(l.loan_number), l]));
   return rows.map((row, i) => {
     const line = i + 2, sourceId = text(row.id), ref = text(row.voucher_no || row.reference || sourceId);
-    const date = parseHistoricalDate(row.date || row.transaction_date || defaultEffectiveDate), submitted = parseHistoricalDate(row.date_submitted);
+    const date = parseHistoricalDate(row.date || row.transaction_date || defaultEffectiveDate || ""), submitted = parseHistoricalDate(row.date_submitted);
     const kind = classify(row);
     const deposit = amount(row.deposit_amount), withdrawal = amount(row.withdraw_amount), net = amount(row.net_amount);
     const value = deposit || withdrawal || net;

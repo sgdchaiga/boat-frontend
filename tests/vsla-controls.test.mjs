@@ -340,6 +340,15 @@ test("member requests have role-gated decisions, immutable audit events, and v1.
  assert.match(reports,/VslaV12ReportsPage/);assert.match(shareout,/VslaV12ShareOutPage/);
 });
 
+test("v1.2 loans support group-selected flat or declining interest and capped post-term interest", async () => {
+ const [migration,setup,workspace]=await Promise.all([
+  source("supabase/migrations/20261121100000_vsla_v12_loan_interest_methods.sql"),source("src/components/vsla/VslaV12SetupPage.tsx"),source("src/components/vsla/VslaV12MeetingWorkspace.tsx")
+ ]);
+ assert.match(migration,/interest_calculation_method IN \('flat','declining'\)/);assert.match(migration,/extra_interest_months/);assert.match(migration,/vsla_v12_calculate_loan_total/);assert.match(migration,/power\(1\+v_period_rate,p_duration\)/);assert.match(migration,/vsla_v12_apply_overdue_loan_interest/);assert.match(migration,/term_ends_on/);
+ assert.match(setup,/Interest basis/);assert.match(setup,/Extra-interest months after term/);assert.match(setup,/p_interest_method/);
+ assert.match(workspace,/Group basis/);assert.match(workspace,/Term \(months\)/);
+});
+
 test("v1.2 offline collections remain encrypted, provisional, idempotent, and reviewable", async () => {
   const [queue, workspace, setup, migration, repaymentMigration, serviceWorker] = await Promise.all([
     source("src/lib/vslaOfflineQueue.ts"),

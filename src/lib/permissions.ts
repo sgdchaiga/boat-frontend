@@ -22,6 +22,14 @@ export const PERMISSION_KEYS = [
   "control_manage_exception",
   "control_manage_action",
   "control_manage_rule",
+  "efris_configuration_manage",
+  "efris_product_mapping_manage",
+  "efris_document_submit",
+  "efris_adjustment_approve",
+  "efris_submission_retry",
+  "efris_reconciliation_manage",
+  "efris_document_report",
+  "efris_credential_manage",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -29,7 +37,7 @@ export type PermissionKey = (typeof PERMISSION_KEYS)[number];
 export type PermissionDef = {
   key: PermissionKey;
   label: string;
-  group: "Approvals" | "Payroll" | "Sales Operations" | "Inventory" | "Accounting" | "Control Centre";
+  group: "Approvals" | "Payroll" | "Sales Operations" | "Inventory" | "Accounting" | "Control Centre" | "EFRIS";
   description: string;
 };
 
@@ -55,6 +63,14 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: "control_manage_exception", label: "Manage exceptions", group: "Control Centre", description: "Assign, investigate, review and resolve control exceptions." },
   { key: "control_manage_action", label: "Manage actions", group: "Control Centre", description: "Create and complete corrective actions." },
   { key: "control_manage_rule", label: "Manage control rules", group: "Control Centre", description: "Configure thresholds and activate control rules." },
+  { key: "efris_configuration_manage", label: "EFRIS configuration", group: "EFRIS", description: "Configure EFRIS provider, business, branch and fiscalisation settings." },
+  { key: "efris_product_mapping_manage", label: "EFRIS product mapping", group: "EFRIS", description: "Maintain tax, commodity, service and unit mappings." },
+  { key: "efris_document_submit", label: "Submit fiscal documents", group: "EFRIS", description: "Create and queue fiscal receipts, invoices and adjustments for server-side submission." },
+  { key: "efris_adjustment_approve", label: "Approve credit and debit notes", group: "EFRIS", description: "Approve or reject controlled fiscal credit and debit notes." },
+  { key: "efris_submission_retry", label: "Retry fiscal submission", group: "EFRIS", description: "Release eligible failed fiscal submissions to the secure worker." },
+  { key: "efris_reconciliation_manage", label: "EFRIS reconciliation", group: "EFRIS", description: "Investigate exceptions, query provider status and resolve reconciliation cases." },
+  { key: "efris_document_report", label: "EFRIS fiscal reports", group: "EFRIS", description: "View and export BOAT fiscal-document reports." },
+  { key: "efris_credential_manage", label: "EFRIS credential management", group: "EFRIS", description: "Rotate server-side credential references and review credential health." },
 ];
 
 const CACHE_KEY = "boat.permissions.snapshot.v2";
@@ -75,6 +91,7 @@ export type PageAccessDef = {
     | "Reports"
     | "Accounting"
     | "Practice"
+    | "BOAT Academy"
     | "Payroll"
     | "Admin";
 };
@@ -189,6 +206,9 @@ export const PAGE_ACCESS_DEFS: PageAccessDef[] = [
   { page: "accounting_cashflow", label: "Cash flow", group: "Accounting" },
   { page: "accounting_account_ledger", label: "Account ledger", group: "Accounting" },
   { page: "accounting_budgeting", label: "Budgeting", group: "Accounting" },
+  { page: "efris_management", label: "EFRIS management centre", group: "Accounting" },
+  { page: "efris_module_extensions", label: "EFRIS module extensions", group: "Accounting" },
+  { page: "efris_validation", label: "EFRIS validation and compliance", group: "Accounting" },
   { page: "admin_school_budget_completion", label: "School implementation completion centre", group: "Admin" },
   { page: "school_cashbook_register", label: "School cashbook register", group: "Accounting" },
   { page: "school_petty_cash", label: "School petty cash", group: "Accounting" },
@@ -325,6 +345,21 @@ function roleDefaultAllows(permission: PermissionKey, roleKey: string): boolean 
   if (permission === "budget_approve") return ["admin","manager","headteacher","director"].includes(roleKey);
   if (permission === "control_view" || permission === "control_manage_exception" || permission === "control_manage_action" || permission === "control_manage_rule") {
     return ["super_admin", "admin", "manager", "internal_controller"].includes(roleKey);
+  }
+  if (permission === "efris_configuration_manage" || permission === "efris_credential_manage") {
+    return ["admin", "manager"].includes(roleKey);
+  }
+  if (permission === "efris_product_mapping_manage") {
+    return ["admin", "manager", "accountant", "finance_manager"].includes(roleKey);
+  }
+  if (permission === "efris_document_submit" || permission === "efris_document_report") {
+    return ["admin", "manager", "cashier", "waiter", "supervisor", "branch_supervisor", "accountant", "finance_manager"].includes(roleKey);
+  }
+  if (permission === "efris_adjustment_approve" || permission === "efris_submission_retry") {
+    return ["admin", "manager", "supervisor", "branch_supervisor", "accountant", "finance_manager"].includes(roleKey);
+  }
+  if (permission === "efris_reconciliation_manage") {
+    return ["admin", "manager", "supervisor", "branch_supervisor", "accountant", "finance_manager"].includes(roleKey);
   }
   return false;
 }

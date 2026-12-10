@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, Coins, PiggyBank, Users, Wallet } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, Coins, Landmark, RefreshCw, TrendingUp, Users, Wallet } from "lucide-react";
 import { VSLA_PAGE } from "@/lib/vslaPages";
 import { ReadOnlyNotice } from "@/components/common/ReadOnlyNotice";
 import { supabase } from "@/lib/supabase";
@@ -7,104 +7,26 @@ import { useAuth } from "@/contexts/AuthContext";
 import { filterByOrganizationId } from "@/lib/supabaseOrgFilter";
 
 type Props = { onNavigate?: (page: string, state?: Record<string, unknown>) => void; readOnly?: boolean };
-type Cycle = { id: string; name: string; starts_on: string };
-type Metrics = {
-  activeMembers: number;
-  savings: number;
-  activeLoans: number;
-  overdueLoans: number;
-  nextMeeting: string | null;
-  openMeetingId: string | null;
-  cashVariance: number | null;
-};
+type Cycle = { id: string; name: string; starts_on: string; status: string };
+type Event = { id: string; event_type: string; amount: number; effective_date: string; reference: string };
+type Loan = { id: string; outstanding_balance: number; total_due: number; status: string; disbursed_at: string | null; duration_meetings: number };
+type Meeting = { id: string; meeting_date: string; status: string };
+type Recon = { variance: number; status: string };
+const isoToday = () => new Date().toISOString().slice(0, 10);
+const UGX = new Intl.NumberFormat(undefined, { style: "currency", currency: "UGX", maximumFractionDigits: 0 });
+const sum = (rows: Event[], kind: string) => rows.filter((row) => row.event_type === kind).reduce((value, row) => value + Number(row.amount || 0), 0);
+const names: Record<string, string> = { savings_received: "Savings received", loan_disbursed: "Loan disbursed", loan_repayment: "Loan repayment", fine_received: "Fine received", social_fund_received: "Social fund received", social_fund_paid: "Social fund paid", expense_paid: "Expense paid", shareout_payment: "Share-out payment" };
 
-const emptyMetrics: Metrics = { activeMembers: 0, savings: 0, activeLoans: 0, overdueLoans: 0, nextMeeting: null, openMeetingId: null, cashVariance: null };
+function Metric({ label, value, note, icon: Icon, tone, go }: { label: string; value: string; note: string; icon: typeof Wallet; tone: string; go: () => void }) {
+  return <button type="button" onClick={go} className="group border-r border-slate-200 px-5 py-4 text-left last:border-r-0 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-600"><div className="flex items-center justify-between"><span className={`rounded-lg p-2 ${tone}`}><Icon className="h-4 w-4" /></span><ArrowRight className="h-4 w-4 text-slate-300 group-hover:text-teal-600" /></div><p className="mt-4 text-xl font-bold tracking-tight text-slate-950">{value}</p><p className="mt-1 text-sm font-semibold text-slate-700">{label}</p><p className="mt-1 text-xs text-slate-500">{note}</p></button>;
+}
 
 export function VslaDashboardPage({ onNavigate, readOnly = false }: Props) {
-  const { user, isSuperAdmin } = useAuth();
-  const orgId = user?.organization_id ?? null;
-  const superAdmin = !!isSuperAdmin;
-  const [cycle, setCycle] = useState<Cycle | null>(null);
-  const [metrics, setMetrics] = useState<Metrics>(emptyMetrics);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const cycleRes = await filterByOrganizationId(
-      supabase.from("vsla_cycles").select("id,name,starts_on").eq("status", "active").maybeSingle(),
-      orgId,
-      superAdmin,
-    );
-    const activeCycle = (cycleRes.data as Cycle | null) ?? null;
-    setCycle(activeCycle);
-    const cycleId = activeCycle?.id ?? "00000000-0000-0000-0000-000000000000";
-    const [membersRes, sharesRes, loansRes, meetingsRes, cashRes] = await Promise.all([
-      filterByOrganizationId(supabase.from("vsla_members").select("id", { count: "exact", head: true }).eq("status", "active"), orgId, superAdmin),
-      filterByOrganizationId(supabase.from("vsla_share_transactions").select("total_value").eq("cycle_id", cycleId), orgId, superAdmin),
-      filterByOrganizationId(supabase.from("vsla_loans").select("status,due_date,outstanding_balance").eq("cycle_id", cycleId), orgId, superAdmin),
-      filterByOrganizationId(supabase.from("vsla_meetings").select("id,meeting_date,status").eq("cycle_id", cycleId).order("meeting_date"), orgId, superAdmin),
-      filterByOrganizationId(supabase.from("vsla_cashbox_snapshots").select("opening_cash,inflow_savings,inflow_repayments,inflow_fines,outflow_loans,outflow_social_payouts,physical_cash").eq("cycle_id", cycleId).order("created_at", { ascending: false }).limit(1), orgId, superAdmin),
-    ]);
-    const loans = (loansRes.data ?? []) as Array<{ status: string; due_date: string | null; outstanding_balance: number }>;
-    const meetings = (meetingsRes.data ?? []) as Array<{ id: string; meeting_date: string; status: string }>;
-    const today = new Date().toISOString().slice(0, 10);
-    const next = meetings.find((meeting) => meeting.status !== "closed" && meeting.meeting_date >= today) ?? meetings.find((meeting) => meeting.status === "open") ?? null;
-    const openMeeting = meetings.find((meeting) => meeting.status === "open") ?? null;
-    const cash = (cashRes.data?.[0] as { opening_cash: number; inflow_savings: number; inflow_repayments: number; inflow_fines: number; outflow_loans: number; outflow_social_payouts: number; physical_cash: number | null } | undefined);
-    const expectedCash = cash ? Number(cash.opening_cash || 0) + Number(cash.inflow_savings || 0) + Number(cash.inflow_repayments || 0) + Number(cash.inflow_fines || 0) - Number(cash.outflow_loans || 0) - Number(cash.outflow_social_payouts || 0) : null;
-    setMetrics({
-      activeMembers: membersRes.count ?? 0,
-      savings: ((sharesRes.data ?? []) as Array<{ total_value: number }>).reduce((sum, row) => sum + Number(row.total_value || 0), 0),
-      activeLoans: loans.filter((loan) => loan.status === "disbursed" && Number(loan.outstanding_balance) > 0).length,
-      overdueLoans: loans.filter((loan) => loan.status === "disbursed" && Number(loan.outstanding_balance) > 0 && !!loan.due_date && loan.due_date < today).length,
-      nextMeeting: next?.meeting_date ?? null,
-      openMeetingId: openMeeting?.id ?? null,
-      cashVariance: cash?.physical_cash == null || expectedCash == null ? null : Number(cash.physical_cash) - expectedCash,
-    });
-    setError(cycleRes.error?.message ?? membersRes.error?.message ?? sharesRes.error?.message ?? loansRes.error?.message ?? meetingsRes.error?.message ?? cashRes.error?.message ?? null);
-    setLoading(false);
-  }, [orgId, superAdmin]);
-
+  const { user, isSuperAdmin } = useAuth(); const org = user?.organization_id ?? null; const admin = !!isSuperAdmin;
+  const [cycles, setCycles] = useState<Cycle[]>([]), [cycleId, setCycleId] = useState(""), [from, setFrom] = useState(() => `${isoToday().slice(0, 7)}-01`), [to, setTo] = useState(isoToday), [events, setEvents] = useState<Event[]>([]), [loans, setLoans] = useState<Loan[]>([]), [meetings, setMeetings] = useState<Meeting[]>([]), [members, setMembers] = useState(0), [recon, setRecon] = useState<Recon | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => { setLoading(true); const cyclesResult = await filterByOrganizationId(supabase.from("vsla_cycles").select("id,name,starts_on,status").order("starts_on", { ascending: false }), org, admin); const cs = (cyclesResult.data ?? []) as Cycle[]; setCycles(cs); const id = cycleId || cs.find((c) => c.status === "active")?.id || cs[0]?.id || ""; if (!cycleId) setCycleId(id); if (!id) { setLoading(false); return; } const [er, lr, mr, memberResult] = await Promise.all([filterByOrganizationId(supabase.from("vsla_financial_events").select("id,event_type,amount,effective_date,reference").eq("cycle_id", id).eq("status", "posted").order("effective_date"), org, admin), filterByOrganizationId(supabase.from("vsla_v12_loans").select("id,outstanding_balance,total_due,status,disbursed_at,duration_meetings").eq("cycle_id", id), org, admin), filterByOrganizationId(supabase.from("vsla_meetings").select("id,meeting_date,status").eq("cycle_id", id).order("meeting_date", { ascending: false }), org, admin), filterByOrganizationId(supabase.from("vsla_members").select("id", { count: "exact", head: true }).eq("status", "active"), org, admin)]); const ms = (mr.data ?? []) as Meeting[]; const rr = ms.length ? await filterByOrganizationId(supabase.from("vsla_v12_cash_reconciliations").select("variance,status").in("meeting_id", ms.map((m) => m.id)).order("counted_at", { ascending: false }).limit(1), org, admin) : { data: [], error: null }; setEvents((er.data ?? []) as Event[]); setLoans((lr.data ?? []) as Loan[]); setMeetings(ms); setMembers(memberResult.count ?? 0); setRecon(((rr.data ?? [])[0] as Recon | undefined) ?? null); setError([cyclesResult.error, er.error, lr.error, mr.error, memberResult.error, rr.error].filter(Boolean).map((e) => e?.message).join(" · ") || null); setLoading(false); }, [org, admin, cycleId]);
   useEffect(() => { void load(); }, [load]);
-
-  const kpis = [
-    { label: "Active Members", value: metrics.activeMembers.toLocaleString(), icon: Users, page: VSLA_PAGE.members },
-    { label: "Cycle Savings", value: metrics.savings.toLocaleString(), icon: Wallet, page: VSLA_PAGE.savings },
-    { label: "Active Loans", value: metrics.activeLoans.toLocaleString(), icon: PiggyBank, page: VSLA_PAGE.loans },
-    { label: "Overdue Loans", value: metrics.overdueLoans.toLocaleString(), icon: Coins, page: VSLA_PAGE.repayments, alert: metrics.overdueLoans > 0 },
-  ];
-
-  return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-      {readOnly && <ReadOnlyNotice />}
-      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
-        <div><h1 className="text-2xl font-bold text-slate-900">VSLA Dashboard</h1><p className="text-sm text-slate-600 mt-1">Current-cycle activity and meeting-day shortcuts.</p></div>
-        {cycle ? <div className="rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 text-sm text-indigo-950"><strong>{cycle.name}</strong> · Since {cycle.starts_on}</div> : <button type="button" onClick={() => onNavigate?.(VSLA_PAGE.shareOut)} className="rounded-lg bg-amber-100 border border-amber-300 px-3 py-2 text-sm font-medium text-amber-950">Start a VSLA cycle</button>}
-      </div>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {kpis.map(({ label, value, icon: Icon, page, alert }) => <button key={label} type="button" onClick={() => onNavigate?.(page)} className={`text-left rounded-xl border bg-white p-4 shadow-sm hover:bg-slate-50 ${alert ? "border-rose-300" : "border-slate-200"}`}><div className="flex items-center justify-between"><Icon className={`w-5 h-5 ${alert ? "text-rose-600" : "text-indigo-600"}`} /><ArrowRight className="w-4 h-4 text-slate-400" /></div><p className="mt-3 text-2xl font-bold text-slate-900">{loading ? "—" : value}</p><p className="text-xs text-slate-600">{label}</p></button>)}
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <div><h2 className="font-semibold text-slate-900">Meeting Day</h2><p className="text-sm text-slate-600">Use one workspace for attendance, shares, loans, repayments and the cash summary.</p></div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="text-slate-500">Next meeting</span><p className="font-semibold text-slate-900 mt-1">{metrics.nextMeeting ?? "Not scheduled"}</p></div>
-            <div className={`rounded-lg p-3 text-sm ${metrics.cashVariance != null && metrics.cashVariance !== 0 ? "bg-rose-50" : "bg-slate-50"}`}><span className="text-slate-500">Latest cash variance</span><p className="font-semibold text-slate-900 mt-1">{metrics.cashVariance == null ? "Not reconciled" : metrics.cashVariance.toLocaleString()}</p></div>
-          </div>
-          <button type="button" onClick={() => onNavigate?.(VSLA_PAGE.meetings)} className="inline-flex items-center gap-2 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white"><CalendarDays className="w-4 h-4" />{metrics.openMeetingId ? "Continue Open Meeting" : "Open Meeting Workspace"}</button>
-        </section>
-        <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
-          <h2 className="font-semibold text-slate-900">Quick Actions</h2>
-          {[
-            ["Register Member", VSLA_PAGE.members], ["Record Shares", VSLA_PAGE.savings], ["Record Repayment", VSLA_PAGE.repayments], ["Reconcile Cashbox", VSLA_PAGE.cashbox], ["Member Statement", VSLA_PAGE.memberStatement], ["Reports", VSLA_PAGE.reports], ["Share-Out", VSLA_PAGE.shareOut],
-          ].map(([label, page]) => <button key={page} type="button" onClick={() => onNavigate?.(page)} className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"><span>{label}</span><ArrowRight className="w-4 h-4 text-slate-400" /></button>)}
-        </section>
-      </div>
-    </div>
-  );
+  const activity = useMemo(() => events.filter((e) => e.effective_date >= from && e.effective_date <= to), [events, from, to]); const today = isoToday(); const activeLoans = loans.filter((l) => l.status === "disbursed" && Number(l.outstanding_balance) > 0); const portfolio = activeLoans.reduce((n, l) => n + Number(l.outstanding_balance), 0); const overdue = activeLoans.filter((l) => l.disbursed_at && new Date(l.disbursed_at).getTime() + Number(l.duration_meetings) * 604800000 < new Date(`${today}T00:00:00`).getTime()); const overdueBalance = overdue.reduce((n, l) => n + Number(l.outstanding_balance), 0); const par30 = activeLoans.filter((l) => l.disbursed_at && new Date(l.disbursed_at).getTime() + (Number(l.duration_meetings) * 7 + 30) * 86400000 < new Date(`${today}T00:00:00`).getTime()).reduce((n, l) => n + Number(l.outstanding_balance), 0); const savings = sum(activity, "savings_received"), repayments = sum(activity, "loan_repayment"), disbursements = sum(activity, "loan_disbursed"); const totalDue = loans.reduce((n, l) => n + Number(l.total_due || 0), 0); const rate = totalDue ? loans.reduce((n, l) => n + Math.max(0, Number(l.total_due) - Number(l.outstanding_balance)), 0) / totalDue * 100 : null; const cash = savings + repayments + sum(activity, "fine_received") + sum(activity, "social_fund_received") - disbursements - sum(activity, "expense_paid") - sum(activity, "social_fund_paid"); const open = meetings.find((m) => m.status === "open"), next = meetings.find((m) => m.status === "scheduled" && m.meeting_date >= today); const dates = [...new Set(activity.map((e) => e.effective_date))].slice(-8);
+  const bars = (kind: string) => dates.map((date) => sum(activity.filter((e) => e.effective_date === date), kind)); const metrics = [["Posted savings", UGX.format(savings), "Posted receipts in selected period", Wallet, "bg-teal-50 text-teal-700", VSLA_PAGE.savings], ["Members", members.toLocaleString(), "Active group register", Users, "bg-indigo-50 text-indigo-700", VSLA_PAGE.members], ["Loan portfolio", UGX.format(portfolio), "Current outstanding balance", Landmark, "bg-indigo-50 text-indigo-700", VSLA_PAGE.loans], ["Overdue", UGX.format(overdueBalance), `PAR30 ${UGX.format(par30)}`, AlertTriangle, overdueBalance ? "bg-rose-50 text-rose-700" : "bg-teal-50 text-teal-700", VSLA_PAGE.repayments], ["Cash movement", UGX.format(cash), "Posted cash events", Coins, "bg-teal-50 text-teal-700", VSLA_PAGE.cashbox], ["Collection rate", rate == null ? "—" : `${rate.toFixed(1)}%`, "Due less outstanding ÷ total due", TrendingUp, "bg-indigo-50 text-indigo-700", VSLA_PAGE.reports]] as const;
+  return <main className="mx-auto max-w-7xl space-y-5 bg-[#F8FAFC] p-4 text-slate-900 sm:p-6 lg:p-8">{readOnly && <ReadOnlyNotice />}<section style={{ backgroundColor: "#0F172A" }} className="overflow-hidden rounded-2xl shadow-[0_16px_40px_rgba(15,23,42,.2)]"><div className="border-b border-white/10 px-5 py-3 text-xs font-semibold text-slate-300 sm:px-6">VSLA / Financial overview <span className="mx-2 text-slate-600">•</span> Posted ledger only</div><div className="flex flex-col gap-5 px-5 py-6 sm:px-6 lg:flex-row lg:items-end lg:justify-between"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-teal-300">Cycle command centre</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-white">A clear view of the group’s money.</h1><p className="mt-2 max-w-xl text-sm text-slate-300">Savings, lending and cash controls—kept simple enough for meeting day.</p></div><div className="grid gap-2 sm:grid-cols-3"><label className="text-xs font-semibold text-slate-300">Cycle<select value={cycleId} onChange={(e) => setCycleId(e.target.value)} className="mt-1 block min-w-44 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2.5 text-sm font-semibold text-white"><option value="">Select cycle</option>{cycles.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.status}</option>)}</select></label><label className="text-xs font-semibold text-slate-300">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 block rounded-lg border border-slate-600 bg-slate-800 px-3 py-2.5 text-sm text-white" /></label><label className="text-xs font-semibold text-slate-300">To<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="mt-1 block rounded-lg border border-slate-600 bg-slate-800 px-3 py-2.5 text-sm text-white" /></label></div></div></section>{error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}{loading ? <div className="rounded-xl border bg-white p-10 text-center text-sm text-slate-500">Loading financial workspace…</div> : !cycleId ? <div className="rounded-xl border bg-white p-10 text-center text-sm text-slate-500">Start or select a savings cycle to view its financial position.</div> : <><section className="grid overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:grid-cols-2 xl:grid-cols-6">{metrics.map(([label, value, note, icon, tone, page]) => <Metric key={label} label={label} value={value} note={note} icon={icon} tone={tone} go={() => onNavigate?.(page)} />)}</section><section className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(280px,.8fr)]"><section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-start justify-between"><div><h2 className="font-bold">Cash activity</h2><p className="mt-1 text-sm text-slate-500">Daily posted totals in the selected period.</p></div><button onClick={() => void load()} className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50" aria-label="Refresh"><RefreshCw className="h-4 w-4" /></button></div>{dates.length ? <div className="mt-7 grid gap-5 md:grid-cols-3">{[["Savings", bars("savings_received"), "#0D9488"], ["Disbursed", bars("loan_disbursed"), "#4F46E5"], ["Collected", bars("loan_repayment"), "#0F172A"]].map(([label, series, color]) => { const values = series as number[]; const max = Math.max(...values, 1); return <div key={label as string}><p className="text-sm font-semibold">{label as string}</p><div className="mt-4 flex h-36 items-end gap-1.5">{values.map((v, i) => <div key={dates[i]} title={`${dates[i]} · ${UGX.format(v)}`} className="flex-1 rounded-t-md" style={{ height: `${Math.max(4, v / max * 100)}%`, backgroundColor: color as string }} />)}</div></div> })}</div> : <div className="py-16 text-center text-sm text-slate-500">No posted activity in this date range.</div>}</section><aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold">Attention needed</h2><div className="mt-4 space-y-3">{!overdue.length && !(recon && Number(recon.variance) !== 0) ? <div className="rounded-lg bg-teal-50 p-3 text-sm text-teal-800"><CheckCircle2 className="mr-2 inline h-4 w-4" />No priority exceptions.</div> : <>{overdue.length > 0 && <button onClick={() => onNavigate?.(VSLA_PAGE.repayments)} className="w-full rounded-lg border border-rose-200 bg-rose-50 p-3 text-left"><p className="text-sm font-bold text-rose-950">{overdue.length} overdue loan(s)</p><p className="mt-1 text-xs text-rose-800">{UGX.format(overdueBalance)} outstanding · PAR30 {UGX.format(par30)}</p></button>}{recon && Number(recon.variance) !== 0 && <button onClick={() => onNavigate?.(VSLA_PAGE.cashbox)} className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-left"><p className="text-sm font-bold text-amber-950">Cash difference</p><p className="mt-1 text-xs text-amber-800">{UGX.format(Math.abs(Number(recon.variance)))} requires reconciliation.</p></button>}</>}</div><div className="mt-6 border-t pt-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Meeting day</p><p className="mt-2 text-sm font-semibold">{open ? `Open · ${open.meeting_date}` : next ? `Next · ${next.meeting_date}` : "No meeting scheduled"}</p><button onClick={() => onNavigate?.(VSLA_PAGE.meetings)} className="mt-3 w-full rounded-lg bg-[#0D9488] px-3 py-2.5 text-sm font-bold text-white hover:bg-teal-700"><CalendarDays className="mr-2 inline h-4 w-4" />{open ? "Continue meeting" : "Open workspace"}</button></div></aside></section><section className="grid gap-5 lg:grid-cols-[1fr_1.8fr]"><section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-bold">Quick actions</h2><div className="mt-4 grid grid-cols-2 gap-2">{[["Record savings", VSLA_PAGE.savings], ["Repayment", VSLA_PAGE.repayments], ["Cashbox", VSLA_PAGE.cashbox], ["Reports", VSLA_PAGE.reports]].map(([label, page]) => <button key={page} onClick={() => onNavigate?.(page)} className="rounded-lg border border-slate-200 px-3 py-3 text-left text-xs font-semibold text-slate-700 hover:border-teal-300 hover:bg-teal-50">{label}<ArrowRight className="float-right h-4 w-4 text-slate-400" /></button>)}</div></section><section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div className="border-b px-5 py-4"><h2 className="font-bold">Recent posted activity</h2><p className="mt-1 text-sm text-slate-500">The latest authoritative transactions in this filter.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3">Date</th><th className="p-3">Activity</th><th className="p-3">Reference</th><th className="p-3 text-right">Amount</th></tr></thead><tbody>{activity.slice(-6).reverse().map((e) => <tr key={e.id} className="border-t border-slate-100"><td className="p-3 text-slate-600">{e.effective_date}</td><td className="p-3 font-medium">{names[e.event_type] ?? e.event_type}</td><td className="p-3 font-mono text-xs text-slate-500">{e.reference}</td><td className="p-3 text-right font-semibold">{UGX.format(Number(e.amount))}</td></tr>)}{!activity.length && <tr><td colSpan={4} className="p-8 text-center text-slate-500">No posted transactions in this period.</td></tr>}</tbody></table></div></section></section></>}</main>;
 }

@@ -40,7 +40,17 @@ type PosCreditRow = {
   amount_due: number;
 };
 
-type DebtorSource = "invoice" | "pos_credit";
+type CashRoomRegisterDebtRow = {
+  id: string;
+  stay_id: string;
+  reference: string;
+  customer_name: string | null;
+  recorded_at: string | null;
+  amount: number;
+  paid: number;
+};
+
+type DebtorSource = "invoice" | "pos_credit" | "cash_room_register";
 
 type DebtorReportRow = {
   id: string;
@@ -48,14 +58,14 @@ type DebtorReportRow = {
   reference: string;
   customer_name: string;
   date: string;
-  status: DisplayInvoiceStatus | "pos_credit";
+  status: DisplayInvoiceStatus | "pos_credit" | "room_credit";
   total: number;
   paid: number;
   balance: number;
   invoice?: InvoiceRow;
 };
 
-const STATUS_CARD_ORDER: Array<DisplayInvoiceStatus | "pos_credit"> = ["pos_credit", "paid", "overdue", "draft", "sent", "void"];
+const STATUS_CARD_ORDER: Array<DisplayInvoiceStatus | "pos_credit" | "room_credit"> = ["room_credit", "pos_credit", "paid", "overdue", "draft", "sent", "void"];
 
 function formatMoney(amount: number) {
   return Number.isFinite(amount)
@@ -135,6 +145,7 @@ export function RetailCreditSalesReportPage({
   const [error, setError] = useState<string | null>(null);
   const [allInvoices, setAllInvoices] = useState<InvoiceRow[]>([]);
   const [allPosCredits, setAllPosCredits] = useState<PosCreditRow[]>([]);
+  const [cashRoomRegisterDebts, setCashRoomRegisterDebts] = useState<CashRoomRegisterDebtRow[]>([]);
   const [invoiceSettlement, setInvoiceSettlement] = useState<InvoiceSettlementMap>({});
 
   const [dateFrom, setDateFrom] = useState("");
@@ -150,6 +161,7 @@ export function RetailCreditSalesReportPage({
       if (!orgId && !superAdmin) {
         setAllInvoices([]);
         setAllPosCredits([]);
+        setCashRoomRegisterDebts([]);
         setInvoiceSettlement({});
         setLoading(false);
         return;
@@ -260,6 +272,61 @@ export function RetailCreditSalesReportPage({
       }
       setAllPosCredits(Array.from(posCreditMap.values()).sort((a, b) => (b.recorded_at || "").localeCompare(a.recorded_at || "")));
 
+      // Cash-room-register debt is recorded as a hotel room billing row, not as a
+      // retail invoice or a pending POS payment. Load it explicitly so room
+      // days appear alongside the other debtor sources.
+      const cashRoomBillingQ = filterByOrganizationId(
+        sb
+          .from("billing")
+          .select("id, stay_id, description, amount, charged_at, stay_night_date, stays!inner(billing_mode, hotel_customers(first_name, last_name))")
+          .eq("charge_type", "room")
+          .eq("stays.billing_mode", "cash_register")
+          .order("charged_at", { ascending: false }),
+        orgId ?? undefined,
+        superAdmin
+      );
+      const { data: cashRoomBillingData, error: cashRoomBillingErr } = await cashRoomBillingQ;
+      if (cashRoomBillingErr) {
+        console.warn("[CreditSalesReport] cash-room-register billing:", cashRoomBillingErr.message);
+        setCashRoomRegisterDebts([]);
+      } else {
+        const billings = (cashRoomBillingData || []) as any[];
+        const stayIds = billings.map((row) => row.stay_id).filter(Boolean);
+        const settledByStayId = new Map<string, number>();
+        if (stayIds.length) {
+          const roomPaymentQ = filterByOrganizationId(
+            // Debtor payments made later are linked to the stay (rather than a
+            // particular billing row), while register payments link to both.
+            sb.from("payments").select("stay_id, amount").eq("payment_status", "completed").in("stay_id", stayIds),
+            orgId ?? undefined,
+            superAdmin
+          );
+          const { data: roomPaymentData, error: roomPaymentErr } = await roomPaymentQ;
+          if (roomPaymentErr) {
+            console.warn("[CreditSalesReport] cash-room-register settlements:", roomPaymentErr.message);
+          } else {
+            for (const payment of roomPaymentData || []) {
+              if (!payment.stay_id) continue;
+              settledByStayId.set(payment.stay_id, (settledByStayId.get(payment.stay_id) || 0) + Number(payment.amount || 0));
+            }
+          }
+        }
+        setCashRoomRegisterDebts(billings.map((row) => {
+          const stay = Array.isArray(row.stays) ? row.stays[0] : row.stays;
+          const customer = Array.isArray(stay?.hotel_customers) ? stay.hotel_customers[0] : stay?.hotel_customers;
+          const guestName = [customer?.first_name, customer?.last_name].filter(Boolean).join(" ");
+          return {
+            id: row.id,
+            stay_id: row.stay_id,
+            reference: row.description || `Room register ${row.stay_night_date || issueDateKey(row.charged_at)}`,
+            customer_name: guestName || null,
+            recorded_at: row.stay_night_date || row.charged_at,
+            amount: Number(row.amount || 0),
+            paid: Math.min(Number(row.amount || 0), settledByStayId.get(row.stay_id) || 0),
+          };
+        }));
+      }
+
       const payQ = filterByOrganizationId(
         supabase.from("payments").select("id, paid_at, payment_status, invoice_allocations").order("paid_at", { ascending: false }),
         orgId ?? undefined,
@@ -276,6 +343,7 @@ export function RetailCreditSalesReportPage({
       setError(e instanceof Error ? e.message : "Failed to load invoices.");
       setAllInvoices([]);
       setAllPosCredits([]);
+      setCashRoomRegisterDebts([]);
       setInvoiceSettlement({});
     } finally {
       setLoading(false);
@@ -314,8 +382,19 @@ export function RetailCreditSalesReportPage({
       paid: 0,
       balance: Number(row.amount_due ?? 0),
     }));
-    return [...invoiceRows, ...posRows].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  }, [allInvoices, allPosCredits, invoiceSettlement]);
+    const cashRoomRows = cashRoomRegisterDebts.map((row) => ({
+      id: `cash-room-register:${row.id}`,
+      source: "cash_room_register" as const,
+      reference: row.reference,
+      customer_name: row.customer_name || "",
+      date: row.recorded_at ? issueDateKey(row.recorded_at) : "",
+      status: row.paid + 0.001 >= row.amount ? "paid" as const : "room_credit" as const,
+      total: row.amount,
+      paid: row.paid,
+      balance: Math.max(0, row.amount - row.paid),
+    }));
+    return [...invoiceRows, ...posRows, ...cashRoomRows].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }, [allInvoices, allPosCredits, cashRoomRegisterDebts, invoiceSettlement]);
 
   const filteredDebtors = useMemo(() => {
     const invoices = applyInvoiceFilters(allInvoices, invoiceSettlement, {
@@ -332,7 +411,7 @@ export function RetailCreditSalesReportPage({
     const to = dateTo.trim();
     return allDebtors.filter((row) => {
       if (row.source === "invoice") return visibleInvoiceIds.has(row.id);
-      if (statusFilter !== "all") return false;
+      if (statusFilter !== "all" && row.status !== statusFilter) return false;
       if (from && row.date < from) return false;
       if (to && row.date > to) return false;
       if (cust && (row.customer_name || "").trim().toLowerCase() !== cust) return false;
@@ -438,7 +517,7 @@ export function RetailCreditSalesReportPage({
               <p>
                 {hasActiveFilters
                   ? "Filtered debtor balances."
-                  : "Includes sales invoices and POS credit sales, with the source shown on each row."}
+                  : "Includes sales invoices, POS credit sales, and cash room-register days, with the source shown on each row."}
               </p>
             </PageNotes>
           </div>
@@ -627,15 +706,15 @@ export function RetailCreditSalesReportPage({
                 <tr key={row.id} className="border-t border-slate-100">
                   <td className="p-3">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      row.source === "invoice" ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"
+                      row.source === "invoice" ? "bg-blue-50 text-blue-700" : row.source === "cash_room_register" ? "bg-amber-50 text-amber-700" : "bg-purple-50 text-purple-700"
                     }`}>
-                      {row.source === "invoice" ? "Invoice" : "POS credit"}
+                      {row.source === "invoice" ? "Invoice" : row.source === "cash_room_register" ? "Room register" : "POS credit"}
                     </span>
                   </td>
                   <td className="p-3 font-mono text-xs font-medium">{row.reference}</td>
                   <td className="p-3 max-w-[220px] truncate">{row.customer_name || "—"}</td>
                   <td className="p-3">{row.date || "—"}</td>
-                  <td className={`p-3 capitalize ${statusClass}`}>{disp === "pos_credit" ? "POS credit" : disp}</td>
+                  <td className={`p-3 capitalize ${statusClass}`}>{disp === "pos_credit" ? "POS credit" : disp === "room_credit" ? "Room credit" : disp}</td>
                   <td className="p-3 text-right">
                     {onNavigate && row.source === "invoice" ? (
                       <button

@@ -12,6 +12,7 @@ import type { OfflineRetailLine, OfflineRetailPayment } from "../../../lib/retai
 import { desktopApi } from "../../../lib/desktopApi";
 import { persistRetailSaleLedger, type SaleCustomerContext } from "./checkoutService";
 import { postClearingSettlementAfterRetailSale } from "../../../lib/clearingRetailSettlement";
+import { requestRetailOrClinicFiscalisation } from "../../../lib/efrisModuleFiscalisation";
 import { fetchServiceConsumableCogsLines, fetchServiceConsumableStockMoves } from "../../../lib/serviceConsumableCogs";
 
 interface RetailCustomerLite {
@@ -471,6 +472,7 @@ export async function processSaleOnline(args: ProcessSaleOnlineArgs) {
       ]);
       onAtomicRpcStatus("available");
       await bumpCustomerCreditExposure();
+      await requestRetailOrClinicFiscalisation(saleId);
       runClearingHook();
       return;
     }
@@ -606,4 +608,5 @@ export async function processSaleOnline(args: ProcessSaleOnlineArgs) {
     organizationId: organizationId ?? null,
   });
   if (!jr.ok) alert(`Sale recorded but journal was not posted: ${jr.error}`);
+  await requestRetailOrClinicFiscalisation(saleId);
 }

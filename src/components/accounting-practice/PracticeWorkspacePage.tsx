@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Briefcase, CalendarClock, ChevronDown, ChevronRight, Download, FileArchive, FileSpreadsheet, Printer, ReceiptText, RefreshCw, Scale, Settings2, Trash2, Upload, Users } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
-import { downloadXlsx, exportAccountingPdf } from "../../lib/accountingReportExport";
-import { mapStatementFileRows, parseStatementFile, suggestStatementColumnMapping, type StatementColumnMapping, type StatementFilePageStat, type StatementFileRow } from "../../lib/bankReconciliation";
+import { mapStatementFileRows, suggestStatementColumnMapping, type StatementColumnMapping, type StatementFilePageStat, type StatementFileRow } from "../../lib/statementImportMapping";
 import { supabase } from "../../lib/supabase";
 import { ReadOnlyNotice } from "../common/ReadOnlyNotice";
 
@@ -167,6 +166,7 @@ export function PracticeWorkspacePage({ section, readOnly = false }: { section: 
   const readImport = async (file: File | null) => {
     if (!file) return;
     try {
+      const { parseStatementFile } = await import("../../lib/bankReconciliation");
       const parsed = await parseStatementFile(file);
       setImportFileName(file.name); setImportHeaders(parsed.headers); setImportRows(parsed.rows); setImportSheetNames(parsed.sheetNames); setImportPageStats(parsed.pageStats); setMapping(suggestStatementColumnMapping(parsed.headers));
       setMessage("");
@@ -395,10 +395,12 @@ function Reconciliation(props: any) {
       ...periodStatements.map((line) => [line.line_date, line.description, line.reference || line.source_file || "", line.amount]),
   ];
   const reportFileStem = `${selectedClientName.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "client"}-bank-reconciliation-${periodEnd}`;
-  const downloadBankReconciliationExcel = () => {
+  const downloadBankReconciliationExcel = async () => {
+    const { downloadXlsx } = await import("../../lib/accountingReportExport");
     downloadXlsx(reportFileStem, reportRows(), { companyName: selectedClientName, sheetName: "Bank Reconciliation" });
   };
-  const downloadBankReconciliationPdf = () => {
+  const downloadBankReconciliationPdf = async () => {
+    const { exportAccountingPdf } = await import("../../lib/accountingReportExport");
     exportAccountingPdf({
       title: "Bank Reconciliation Statement",
       subtitle: `${selectedClientName} · ${periodStart} to ${periodEnd}`,

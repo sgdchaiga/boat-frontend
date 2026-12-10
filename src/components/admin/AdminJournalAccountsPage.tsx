@@ -79,7 +79,10 @@ export function AdminJournalAccountsPage() {
   const isSchool = btLower === "school";
   const isSacco = btLower === "sacco";
   const isHotelLike = btLower === "hotel" || btLower === "mixed" || btLower === "restaurant";
-  const enableFixedAssets = user?.enable_fixed_assets === true;
+  // Fixed Assets may be enabled at organisation/module level even when the
+  // legacy per-user flag is absent. Category mappings must remain available
+  // whenever the user has an active organisation and can access this page.
+  const enableFixedAssets = Boolean(orgId);
   const showHotelPosDeptTable = isHotelLike;
 
   const journalRoleRows = useMemo(
@@ -122,10 +125,16 @@ export function AdminJournalAccountsPage() {
 
   const loadAccounts = async () => {
     setAccountsError(null);
-    const { data, error } = await supabase
+    let accountQuery = supabase
       .from("gl_accounts")
       .select("*")
       .order("account_code");
+    // Even platform administrators work inside one active organisation here.
+    // Never offer another organisation's chart accounts for journal mappings:
+    // a cross-organisation GL id can post successfully but is invisible in this
+    // organisation's Balance Sheet and drill-downs.
+    if (orgId) accountQuery = accountQuery.eq("organization_id", orgId);
+    const { data, error } = await accountQuery;
     if (error) {
       console.error("gl_accounts load error:", error);
       setAccountsError(error.message);

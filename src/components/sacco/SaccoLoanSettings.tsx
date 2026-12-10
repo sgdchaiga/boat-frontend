@@ -16,6 +16,8 @@ interface ProductFormData {
   loanCode: string;
   interestRate: string;
   maxTerm: string;
+  postTermInterestMonths: string;
+  postTermInterestRate: string;
   minAmount: string;
   maxAmount: string;
   interestBasis: 'flat' | 'declining';
@@ -31,13 +33,14 @@ interface ProductFormData {
 }
 
 const emptyForm: ProductFormData = {
-  name: '', loanCode: '1', interestRate: '12', maxTerm: '36', minAmount: '100000', maxAmount: '10000000',
+  name: '', loanCode: '1', interestRate: '12', maxTerm: '36', postTermInterestMonths: '0', postTermInterestRate: '0', minAmount: '100000', maxAmount: '10000000',
   interestBasis: 'declining', formFee: '5000', monitoringFeeRate: '0', processingFeeRate: '2', insuranceFeeRate: '1',
   applicationFeeRate: '1', agentFeeRate: '0', compulsorySavingsRate: '10', minimumShares: '50000', isActive: true,
 };
 
 const productToForm = (p: LoanProduct): ProductFormData => ({
   name: p.name, loanCode: String(p.loanCode ?? '1'), interestRate: String(p.interestRate), maxTerm: String(p.maxTerm),
+  postTermInterestMonths: String(p.postTermInterestMonths ?? 0), postTermInterestRate: String(p.postTermInterestRate ?? 0),
   minAmount: String(p.minAmount), maxAmount: String(p.maxAmount), interestBasis: p.interestBasis,
   formFee: String(p.fees.formFee), monitoringFeeRate: String(p.fees.monitoringFeeRate ?? 0),
   processingFeeRate: String(p.fees.processingFeeRate),
@@ -110,6 +113,8 @@ const LoanSettings: React.FC = () => {
       loanCode: String(form.loanCode ?? '1').replace(/\D/g, '') || '1',
       interestRate: parseFloat(form.interestRate) || 0,
       maxTerm: parseInt(form.maxTerm) || 12, minAmount: parseFloat(form.minAmount) || 0,
+      postTermInterestMonths: Math.max(0, parseInt(form.postTermInterestMonths) || 0),
+      postTermInterestRate: Math.max(0, parseFloat(form.postTermInterestRate) || 0),
       maxAmount: parseFloat(form.maxAmount) || 0, interestBasis: form.interestBasis,
       fees: {
         formFee: parseFloat(form.formFee) || 0,
@@ -135,6 +140,8 @@ const LoanSettings: React.FC = () => {
         loanCode: String(form.loanCode ?? '1').replace(/\D/g, '') || '1',
         interestRate: parseFloat(form.interestRate) || 0,
         maxTerm: parseInt(form.maxTerm) || 12, minAmount: parseFloat(form.minAmount) || 0,
+        postTermInterestMonths: Math.max(0, parseInt(form.postTermInterestMonths) || 0),
+        postTermInterestRate: Math.max(0, parseFloat(form.postTermInterestRate) || 0),
         maxAmount: parseFloat(form.maxAmount) || 0, interestBasis: form.interestBasis,
         fees: {
           formFee: parseFloat(form.formFee) || 0,
@@ -232,6 +239,17 @@ const LoanSettings: React.FC = () => {
                 <option value="declining">Declining Balance</option>
                 <option value="flat">Flat Rate</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Post-term months</label>
+              <input type="number" min="0" max="120" value={form.postTermInterestMonths} onChange={e => setForm(p => ({ ...p, postTermInterestMonths: e.target.value }))}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+              <p className="text-[10px] text-slate-400 mt-0.5">After normal term; interest then stops.</p>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Post-term rate (% p.a.)</label>
+              <input type="number" min="0" step="0.5" value={form.postTermInterestRate} onChange={e => setForm(p => ({ ...p, postTermInterestRate: e.target.value }))}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
           </div>
         </div>

@@ -36,6 +36,8 @@ export const SACCOPRO_PAGE = {
   savingsReports: "sacco_savings_reports",
   /** Hub links to Trial balance / P&L / Balance sheet — not teller-facing. */
   financialSummaries: "sacco_financial_summaries",
+  /** Board-ready annual accounts, sourced from posted GL balances. */
+  annualAccounts: "sacco_annual_accounts",
   loanRecovery: "sacco_loan_recovery",
   /** Reschedule, restructure, write-off & WO recovery audit. */
   loanServicing: "sacco_loan_servicing",

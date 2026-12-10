@@ -40,6 +40,8 @@ import { applyHospitalityBranchFilter, getStaffHospitalityBranchId } from "../li
 import { effectiveStockMovementInOut } from "../lib/stockMovementEffective";
 import { ensureActiveOrganization } from "../lib/stockBulkImport";
 import { fetchStockLedgerMovementsForProducts } from "../lib/stockLedger";
+import { finaliseHotelPosFiscalisation } from "../lib/hotelPosFiscalisation";
+import { enqueueHotelPosFiscalRecovery, syncEfrisOfflineRecovery } from "../lib/efrisOfflineRecovery";
 
 type Department = Database["public"]["Tables"]["departments"]["Row"];
 type PropertyCustomer = Database["public"]["Tables"]["hotel_customers"]["Row"];
@@ -296,6 +298,16 @@ export function POSPage({
     !isWaiterCompact || waiterPosPanel === "tables" || waiterPosPanel === "new"
   );
   const [showOrderQueue, setShowOrderQueue] = useState(!isWaiterCompact || waiterPosPanel === "orders");
+
+  useEffect(() => {
+    const replayFiscalRecovery = () => {
+      if (typeof navigator === "undefined" || !navigator.onLine) return;
+      void syncEfrisOfflineRecovery(orgId ?? null).catch((error) => console.warn("[hotel POS] EFRIS recovery sync:", error));
+    };
+    window.addEventListener("online", replayFiscalRecovery);
+    replayFiscalRecovery();
+    return () => window.removeEventListener("online", replayFiscalRecovery);
+  }, [orgId]);
 
   useEffect(() => {
     if (!isWaiterCompact) return;
@@ -712,6 +724,19 @@ export function POSPage({
       if (error) throw error;
       const journal = await syncHotelPosOrderJournal(payQueueOrder.id, user?.id ?? null, orgId ?? null);
       if (!journal.ok) throw new Error(`Payment saved, but GL sync failed: ${journal.error}`);
+      try {
+        const fiscal = await finaliseHotelPosFiscalisation({
+          orderId: payQueueOrder.id,
+          supplyEvent: "hotel_pos_settlement_recorded",
+          documentType: "receipt",
+        });
+        if (fiscal.decision === "mapping_incomplete" || fiscal.decision === "requires_review") {
+          alert(`Payment recorded. EFRIS: ${fiscal.reason || fiscal.decision.replaceAll("_", " ")}.`);
+        }
+      } catch (fiscalError) {
+        console.warn("[hotel POS] fiscalisation after settlement:", fiscalError);
+        enqueueHotelPosFiscalRecovery({ organizationId: orgId ?? null, sourceOrderId: payQueueOrder.id, supplyEvent: "hotel_pos_settlement_recorded", documentType: "receipt", discountAmount: 0 });
+      }
       incrementActiveAccessTransactions();
       setPayQueueOrder(null);
       await loadData();
@@ -967,6 +992,24 @@ export function POSPage({
     if (existing?.paymentStatus === "refunded") {
       alert("Refunded transactions are locked and cannot be edited.");
       return;
+    }
+    if (draft.paymentStatus !== "completed" && existing?.saleId) {
+      const { data: fiscalDocument, error: fiscalDocumentError } = await (supabase as any)
+        .from("fiscal_documents")
+        .select("id,status")
+        .eq("organization_id", orgId ?? null)
+        .eq("source_module", "hotel_pos")
+        .eq("source_transaction_id", existing.saleId)
+        .in("status", ["fiscalised", "partially_credited", "fully_credited", "reconciliation_required"])
+        .maybeSingle();
+      if (fiscalDocumentError) {
+        alert(`Could not verify fiscal status before a refund/void: ${fiscalDocumentError.message}`);
+        return;
+      }
+      if (fiscalDocument) {
+        alert("This hotel POS sale has a fiscal document. Use Settings → Integrations → EFRIS credit and debit notes; do not directly void or refund its payment.");
+        return;
+      }
     }
     const parsedAmount = Number(draft.amount);
     if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
@@ -1643,6 +1686,7 @@ export function POSPage({
     submitLockRef.current = true;
     setSending(true);
     let createdOrderId: string | null = null;
+      let fiscalisationNotice = "";
     try {
       const entryDate = transactionDateOverride || queueDate || businessTodayISO();
       await validateStockBeforeSubmit(entryDate);
@@ -1880,6 +1924,35 @@ export function POSPage({
         }
       }
 
+        if (action === "pay_now" || action === "credit_sale" || action === "bill_to_room") {
+          try {
+            const fiscal = await finaliseHotelPosFiscalisation({
+              orderId: orderData.id,
+              supplyEvent:
+                action === "bill_to_room"
+                  ? "hotel_pos_room_charge_finalised"
+                  : action === "credit_sale"
+                    ? "hotel_pos_credit_sale_finalised"
+                    : "hotel_pos_cash_sale_finalised",
+              documentType: action === "bill_to_room" ? "invoice" : "receipt",
+              discountAmount: promoDiscountAmount + vipDiscountAmount,
+              customer: { name: orderCustomer, buyerType: "consumer" },
+            });
+            if (fiscal.decision === "queued") fiscalisationNotice = " Fiscal document queued.";
+            else if (fiscal.decision === "mapping_incomplete" || fiscal.decision === "requires_review") fiscalisationNotice = ` EFRIS requires attention: ${fiscal.reason || fiscal.decision.replaceAll("_", " ")}.`;
+          } catch (fiscalError) {
+            console.warn("[hotel POS] fiscalisation:", fiscalError);
+            enqueueHotelPosFiscalRecovery({
+              organizationId: orgId ?? null,
+              sourceOrderId: orderData.id,
+              supplyEvent: action === "bill_to_room" ? "hotel_pos_room_charge_finalised" : action === "credit_sale" ? "hotel_pos_credit_sale_finalised" : "hotel_pos_cash_sale_finalised",
+              documentType: action === "bill_to_room" ? "invoice" : "receipt",
+              discountAmount: promoDiscountAmount + vipDiscountAmount,
+            });
+            fiscalisationNotice = " EFRIS recovery was queued locally; this is not an EFRIS offline receipt.";
+          }
+        }
+
       const { error: releaseError } = await supabase.from("kitchen_orders").update({ order_status: "pending" }).eq("id", orderData.id);
       if (releaseError) throw new Error(releaseError.message || "Order was saved but could not be released to the kitchen.");
 
@@ -1897,7 +1970,7 @@ export function POSPage({
       }
       loadData();
       alert(
-        action === "included_breakfast"
+        (action === "included_breakfast"
           ? "Breakfast entitlement consumed and order sent to kitchen. No guest charge or payment was created."
           : action === "send_kitchen"
           ? "Order sent to kitchen."
@@ -1905,7 +1978,8 @@ export function POSPage({
             ? "Order paid and sent successfully."
             : action === "credit_sale"
               ? "Credit sale saved and sent successfully."
-            : "Order billed to room successfully."
+            : "Order billed to room successfully.")
+          + fiscalisationNotice
       );
     } catch (err: unknown) {
       if (createdOrderId) {

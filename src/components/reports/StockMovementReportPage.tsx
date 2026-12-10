@@ -583,7 +583,7 @@ export function StockMovementReportPage() {
     doc.save(`${filename}.pdf`);
   };
 
-  const sourceParams = (page: string, sourceId: string | null | undefined) => {
+  const sourceParams = (page: string, sourceId: string | null | undefined): Record<string, string> | undefined => {
     if (!sourceId) return undefined;
     if (page === "purchases_bills") return { highlightBillId: sourceId };
     if (page === "transactions") return { highlightTransactionId: sourceId };

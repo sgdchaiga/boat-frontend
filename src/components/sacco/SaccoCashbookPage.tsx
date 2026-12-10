@@ -14,9 +14,11 @@ export type CashbookSacView = "journal" | "reconciliation";
 export function SaccoCashbookPage({
   cashbookView = "journal",
   navigate,
+  memberIdFromNav,
 }: {
   cashbookView?: CashbookSacView;
   navigate?: (page: string, state?: Record<string, unknown>) => void;
+  memberIdFromNav?: string;
 }) {
   const { user, isSuperAdmin } = useAuth();
   const { cashbook, members, formatCurrency, saccoLoading } = useAppContext();
@@ -27,6 +29,7 @@ export function SaccoCashbookPage({
   const [savingSource, setSavingSource] = useState(false);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState("");
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
 
   const loadSources = async () => {
     if (!user?.organization_id || !canSync) return;
@@ -75,9 +78,11 @@ export function SaccoCashbookPage({
   const memberById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
 
   const sorted = useMemo(
-    () => cashbook.slice().sort((a, b) => a.date.localeCompare(b.date)),
-    [cashbook]
+    () => cashbook.filter((entry) => !memberIdFromNav || entry.memberId === memberIdFromNav).slice().sort((a, b) => a.date.localeCompare(b.date)),
+    [cashbook, memberIdFromNav]
   );
+  const selectedMember = memberIdFromNav ? memberById.get(memberIdFromNav) : null;
+  const selectedEntry = sorted.find((entry) => entry.id === selectedEntryId) ?? null;
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-6">
@@ -92,6 +97,8 @@ export function SaccoCashbookPage({
               ? "Sequential journal-style lines sourced from workspace data."
               : "Spot checks and reconciliation notes — operational teller work stays in Teller."}
           </p>
+          {selectedMember ? <p className="mt-1 text-xs font-semibold text-violet-700">Showing activity for {selectedMember.name} ({selectedMember.memberNumber})</p> : null}
+           {selectedMember ? <button type="button" onClick={() => navigate?.(SACCOPRO_PAGE.cashbook, { cashbookView })} className="mt-1 text-xs font-semibold text-violet-700 hover:underline">View all cashbook entries →</button> : null}
         </div>
         <PageNotes ariaLabel="Cashbook help">
           <p>
@@ -187,7 +194,7 @@ export function SaccoCashbookPage({
                     </tr>
                   ) : (
                     sorted.map((e) => (
-                      <tr key={e.id} className="hover:bg-slate-50/80">
+                      <tr key={e.id} onClick={() => setSelectedEntryId(e.id)} className="cursor-pointer hover:bg-violet-50/70" title="Open transaction details">
                         <td className="px-4 py-2 whitespace-nowrap text-slate-600">{e.date}</td>
                         <td className="px-4 py-2">{saccoMemberDisplay(e.memberName ?? memberById.get(e.memberId ?? "")?.name, memberById.get(e.memberId ?? "")?.accountNumber)}</td>
                         <td className="px-4 py-2">{normalizeSaccoTransactionType(e.category, e.debit, e.credit)}</td>
@@ -207,6 +214,7 @@ export function SaccoCashbookPage({
               </table>
             </div>
           </div>
+          {selectedEntry && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal="true" aria-label="Cashbook transaction details"><section className="w-full max-w-lg rounded-xl bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><h2 className="font-bold text-slate-900">Cashbook transaction</h2><p className="text-xs text-slate-500">{selectedEntry.date} · {selectedEntry.reference || "No reference"}</p></div><button type="button" onClick={() => setSelectedEntryId(null)} className="text-sm text-slate-500 hover:text-slate-900">Close</button></div><dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><div className="col-span-2"><dt className="text-xs text-slate-500">Member</dt><dd>{saccoMemberDisplay(selectedEntry.memberName ?? memberById.get(selectedEntry.memberId ?? "")?.name, memberById.get(selectedEntry.memberId ?? "")?.accountNumber)}</dd></div><div className="col-span-2"><dt className="text-xs text-slate-500">Description</dt><dd>{selectedEntry.description}</dd></div><div><dt className="text-xs text-slate-500">Category</dt><dd>{selectedEntry.category || "—"}</dd></div><div><dt className="text-xs text-slate-500">Transaction type</dt><dd>{normalizeSaccoTransactionType(selectedEntry.category, selectedEntry.debit, selectedEntry.credit)}</dd></div><div><dt className="text-xs text-slate-500">Debit</dt><dd>{formatCurrency(selectedEntry.debit)}</dd></div><div><dt className="text-xs text-slate-500">Credit</dt><dd>{formatCurrency(selectedEntry.credit)}</dd></div><div><dt className="text-xs text-slate-500">Running balance</dt><dd>{formatCurrency(selectedEntry.balance)}</dd></div></dl></section></div>}
         </>
       )}
 

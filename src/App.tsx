@@ -284,6 +284,7 @@ const SchoolTopDefaultersReportPage = lazyNamed(() => import('./components/schoo
 const SchoolTermPerformanceReportPage = lazyNamed(() => import('./components/school/reports/SchoolTermPerformanceReportPage'), 'SchoolTermPerformanceReportPage');
 const SchoolFeesPerformanceReportPage = lazyNamed(() => import('./components/school/reports/SchoolFeesPerformanceReportPage'), 'SchoolFeesPerformanceReportPage');
 const VslaDashboardPage = lazyNamed(() => import('./components/vsla/VslaDashboardPage'), 'VslaDashboardPage');
+const VslaBalanceCarryForwardPage = lazyNamed(() => import('./components/vsla/VslaBalanceCarryForwardPage'), 'VslaBalanceCarryForwardPage');
 const VslaMembersPage = lazyNamed(() => import('./components/vsla/VslaMembersPage'), 'VslaMembersPage');
 const VslaSavingsPage = lazyNamed(() => import('./components/vsla/VslaSavingsPage'), 'VslaSavingsPage');
 const VslaMeetingsPage = lazyNamed(() => import('./components/vsla/VslaMeetingWorkflowRouter'), 'VslaMeetingWorkflowRouter');
@@ -308,6 +309,17 @@ const AgentHubPage = lazyNamed(() => import('./components/agent/AgentHubPage'), 
 const HotelAssessmentDashboardPage = lazyNamed(() => import('./components/hotel-assessment/HotelAssessmentDashboardPage'), 'HotelAssessmentDashboardPage');
 const HotelAssessmentWizardPage = lazyNamed(() => import('./components/hotel-assessment/HotelAssessmentWizardPage'), 'HotelAssessmentWizardPage');
 const IntegrationsHubPage = lazyNamed(() => import('./components/system/IntegrationsHubPage'), 'IntegrationsHubPage');
+const EfrisSettingsPage = lazyNamed(() => import('./components/system/EfrisSettingsPage'), 'EfrisSettingsPage');
+const EfrisProductMappingsPage = lazyNamed(() => import('./components/system/EfrisProductMappingsPage'), 'EfrisProductMappingsPage');
+const EfrisTaxMappingsPage = lazyNamed(() => import('./components/system/EfrisTaxMappingsPage'), 'EfrisTaxMappingsPage');
+const EfrisFiscalRulesPage = lazyNamed(() => import('./components/system/EfrisFiscalRulesPage'), 'EfrisFiscalRulesPage');
+const EfrisFiscalReceiptsPage = lazyNamed(() => import('./components/system/EfrisFiscalReceiptsPage'), 'EfrisFiscalReceiptsPage');
+const EfrisOfflineRecoveryPage = lazyNamed(() => import('./components/system/EfrisOfflineRecoveryPage'), 'EfrisOfflineRecoveryPage');
+const EfrisAdjustmentsPage = lazyNamed(() => import('./components/system/EfrisAdjustmentsPage'), 'EfrisAdjustmentsPage');
+const EfrisAccountingReconciliationPage = lazyNamed(() => import('./components/system/EfrisAccountingReconciliationPage'), 'EfrisAccountingReconciliationPage');
+const EfrisManagementCentrePage = lazyNamed(() => import('./components/system/EfrisManagementCentrePage'), 'EfrisManagementCentrePage');
+const EfrisModuleExtensionsPage = lazyNamed(() => import('./components/system/EfrisModuleExtensionsPage'), 'EfrisModuleExtensionsPage');
+const EfrisValidationCentrePage = lazyNamed(() => import('./components/system/EfrisValidationCentrePage'), 'EfrisValidationCentrePage');
 const BoatConnectPage = lazyNamed(() => import('./components/system/BoatConnectPage'), 'BoatConnectPage');
 const ImageDocumentConverterPage = lazyNamed(() => import('./components/tools/ImageDocumentConverterPage'), 'ImageDocumentConverterPage');
 const DataMigrationPage = lazyNamed(() => import('./components/DataMigrationPage'), 'DataMigrationPage');
@@ -1004,6 +1016,7 @@ function AppContent() {
           enableCommunications: user?.enable_communications !== false,
           enableWallet: user?.enable_wallet !== false,
            enablePayroll: user?.enable_payroll !== false,
+            enableEfris: user?.enable_efris === true,
            enableMarketplace: user?.enable_marketplace === true,
           enableBudget: user?.enable_budget !== false,
           enableTreasury: user?.enable_treasury !== false,
@@ -1319,6 +1332,8 @@ function AppContent() {
         );
       case SACCOPRO_PAGE.financialSummaries:
         return <SaccoFinancialSummariesPage navigate={navigate} />;
+      case SACCOPRO_PAGE.annualAccounts:
+        return <SaccoAnnualAccountsPage />;
       case SACCOPRO_PAGE.loans:
         return <SaccoLoansPage />;
       case SACCOPRO_PAGE.loanList:
@@ -1358,7 +1373,7 @@ function AppContent() {
       case SACCOPRO_PAGE.fixedDeposit:
         return <SaccoFixedDeposit />;
       case SACCOPRO_PAGE.clientPortfolio:
-        return <SaccoClientPortfolio />;
+        return <SaccoClientPortfolio navigate={navigate} />;
       case SCHOOL_PAGE.dashboard:
         return <SchoolDashboard onNavigate={navigate} />;
       case SCHOOL_PAGE.operations:
@@ -1417,6 +1432,8 @@ function AppContent() {
         return <SchoolVoteBookPage readOnly={access.readOnly} initialTab={pageState?.voteBookTab as "vote"|"setup"|"formulation"|"approvals"|"transfers"|"controls"|undefined} />;
       case VSLA_PAGE.dashboard:
         return <VslaDashboardPage onNavigate={navigate} readOnly={access.readOnly} />;
+      case VSLA_PAGE.balanceCarryForward:
+        return <VslaBalanceCarryForwardPage readOnly={access.readOnly} />;
       case VSLA_PAGE.members:
         return <VslaMembersPage readOnly={access.readOnly} />;
       case VSLA_PAGE.savings:
@@ -1467,6 +1484,7 @@ function AppContent() {
           <SaccoCashbookPage
             cashbookView={(pageState?.cashbookView as "journal" | "reconciliation") || "journal"}
             navigate={navigate}
+            memberIdFromNav={pageState?.memberId as string | undefined}
           />
         );
       case SACCOPRO_PAGE.teller:
@@ -1794,6 +1812,28 @@ function AppContent() {
         return <SchoolBudgetCompletionAdminPage readOnly={access.readOnly} />;
       case 'system_integrations':
         return <IntegrationsHubPage onNavigate={navigate} />;
+      case 'efris_settings':
+        return <EfrisSettingsPage />;
+      case 'efris_product_mappings':
+        return <EfrisProductMappingsPage />;
+      case 'efris_tax_mappings':
+        return <EfrisTaxMappingsPage />;
+      case 'efris_fiscal_rules':
+        return <EfrisFiscalRulesPage />;
+      case 'efris_fiscal_receipts':
+        return <EfrisFiscalReceiptsPage initialDocumentId={pageState?.fiscalDocumentId as string | undefined} />;
+      case 'efris_offline_recovery':
+        return <EfrisOfflineRecoveryPage />;
+      case 'efris_adjustments':
+        return <EfrisAdjustmentsPage />;
+      case 'efris_accounting_reconciliation':
+        return <EfrisAccountingReconciliationPage />;
+      case 'efris_management':
+        return <EfrisManagementCentrePage />;
+      case 'efris_module_extensions':
+        return <EfrisModuleExtensionsPage />;
+      case 'efris_validation':
+        return <EfrisValidationCentrePage />;
       case 'ecosystem':
         return <EcosystemPage onNavigate={navigate} />;
       case 'marketplace_merchant':

@@ -1,9 +1,63 @@
-import { Globe2, Link2, MessageSquare, Settings, Smartphone, Wallet } from "lucide-react";
+import { Globe2, Landmark, Link2, MessageSquare, Settings, Smartphone, Wallet } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
 export function IntegrationsHubPage({ onNavigate }: { onNavigate: (page: string) => void }) {
   const { user } = useAuth();
   const links = [
+    ...(user?.enable_efris === true ? [{
+      title: "EFRIS",
+      desc: "Provider-based Uganda fiscalisation configuration and readiness controls.",
+      page: "efris_settings",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS product mapping",
+      desc: "Map products, units and tax treatment before fiscalisation.",
+      page: "efris_product_mappings",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS tax mappings",
+      desc: "Manage effective-dated tax treatment from official reference data.",
+      page: "efris_tax_mappings",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS fiscalisation rules",
+      desc: "Set approved hotel POS supply-event decisions without guessing legal triggers.",
+      page: "efris_fiscal_rules",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS fiscal receipts",
+      desc: "Preview and reprint stored fiscal receipts or clearly labelled provisional documents.",
+      page: "efris_fiscal_receipts",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS offline recovery",
+      desc: "Review local recovery work, submission ageing, and uncertain provider responses.",
+      page: "efris_offline_recovery",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS credit and debit notes",
+      desc: "Request, approve, submit, and track fiscal adjustments without editing accepted documents.",
+      page: "efris_adjustments",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS accounting and reconciliation",
+      desc: "Post accepted adjustments once, map refund accounts, and investigate ledger differences.",
+      page: "efris_accounting_reconciliation",
+      icon: Landmark,
+    },
+    {
+      title: "EFRIS Management Centre",
+      desc: "Monitor fiscal submissions, exceptions, mapping, reconciliation, audit evidence, and operational reports.",
+      page: "efris_management",
+      icon: Landmark,
+    }] : []),
     {
       title: "Ecosystem",
       desc: "Marketplace modules, API clients, webhooks, third-party connectors, and mobile app readiness.",

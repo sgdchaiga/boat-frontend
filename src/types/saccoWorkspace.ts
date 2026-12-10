@@ -52,6 +52,10 @@ export interface LoanProduct {
   loanCode: string;
   interestRate: number;
   maxTerm: number;
+  /** Months charged at the configured post-term rate after the normal loan term. */
+  postTermInterestMonths: number;
+  /** Annual rate used only during the capped post-term period. */
+  postTermInterestRate: number;
   minAmount: number;
   maxAmount: number;
   interestBasis: "flat" | "declining";
@@ -74,6 +78,9 @@ export interface Loan {
   status: LoanStatus;
   interestRate: number;
   term: number;
+  /** Post-term settings stamped from the product when this loan was created. */
+  postTermInterestMonths: number;
+  postTermInterestRate: number;
   monthlyPayment: number;
   approvalStage: number;
   purpose: string;
@@ -107,6 +114,8 @@ export interface Member {
   savingsBalance: number;
   sharesBalance: number;
   joinDate: string;
+  /** Optional date of birth from the member register (yyyy-mm-dd). */
+  dateOfBirth?: string | null;
   /** Earliest ordinary (non–share-capital) savings account open date (yyyy-mm-dd); used for loan cooling-off. */
   firstOrdinarySavingsOpenedAt?: string | null;
   /** From member register; used for guarantor contact on recovery views. */
