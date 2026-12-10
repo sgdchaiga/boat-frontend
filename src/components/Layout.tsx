@@ -316,9 +316,9 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
 
   const toggleSection = (key: string) => setExpandedSections((s) => {
     const isOpening = !s[key];
-    // Finance Workspace and SACCO use a single accordion. This keeps the dense
-    // operational menu usable without exposing every page at once.
-    if ((schoolFinanceWorkspaceMode || businessType === 'sacco') && isOpening) return { [key]: true };
+    // Dense operational workspaces use a single accordion so opening one area
+    // folds the others. VSLA meetings benefit from the same focused navigation.
+    if ((schoolFinanceWorkspaceMode || businessType === 'sacco' || businessType === 'vsla') && isOpening) return { [key]: true };
     return { ...s, [key]: isOpening };
   });
 
