@@ -660,6 +660,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
                     ...(saccoPermissionsNav ? [{ name: 'Permissions', page: SACCOPRO_PAGE.permissions }] : []),
                     { name: 'Ecosystem', page: 'ecosystem' },
                     ...(allowBoatConnect ? [{ name: 'BOAT Connect', page: 'boat_connect' }] : []),
+                    { name: 'BOAT Convert', page: 'boat_convert' },
                     { name: 'Image to Excel / Word', page: 'image_document_converter' },
                     { name: 'Loan products', page: SACCOPRO_PAGE.loanSettings },
                     { name: 'Savings numbering', page: 'sacco_members_savings_settings' },
@@ -1093,6 +1094,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
         ] },
         { group: 'Import', items: [
           { name: 'Data migration', page: 'data_migration' },
+          { name: 'BOAT Convert', page: 'boat_convert' },
           { name: 'Image to Excel / Word', page: 'image_document_converter' },
         ] },
       ] },
@@ -1180,6 +1182,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       { name: 'Document Vault', icon: FileText, page: 'practice_documents' },
       { name: 'Document Requests', icon: FileText, page: 'practice_document_requests' },
       { name: 'Support Desk', icon: MessageSquare, page: 'practice_support' },
+      { name: 'BOAT Convert', icon: FileText, page: 'boat_convert' },
       { name: 'Image to Excel / Word', icon: FileText, page: 'image_document_converter' },
       { name: 'Reconciliation Center', icon: Landmark, page: 'practice_reconciliation' },
     { name: 'Stock Take', icon: PackageCheck, page: 'practice_stock_take' },
@@ -1389,6 +1392,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       ] }] : []),
       { group: 'Import', items: [
         { name: 'Data migration', page: 'data_migration' },
+        { name: 'BOAT Convert', page: 'boat_convert' },
         { name: 'Image to Excel / Word', page: 'image_document_converter' },
       ] },
       { name: 'Intelligence', page: 'industry_intelligence' },

@@ -82,6 +82,16 @@ export const boatApi = {
       );
     },
   },
+  convert: {
+    toPdf(body: { organization_id: string; file_name: string; data_url: string }, accessToken: string) {
+      return boatApiFetch<{ ok: boolean; output_filename: string; output_base64: string }>("/api/v1/convert/to-pdf", {
+        method: "POST",
+        body,
+        headers: { Authorization: `Bearer ${accessToken}` },
+        timeoutMs: 120000,
+      });
+    },
+  },
   school: {
     list<T = unknown>(resource: string, organizationId: string) {
       const qp = new URLSearchParams({ organization_id: organizationId });

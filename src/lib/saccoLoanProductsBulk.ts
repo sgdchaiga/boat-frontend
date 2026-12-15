@@ -20,6 +20,8 @@ const DEFAULT_TERMS_NEW: Pick<
   LoanProduct,
   | "interestRate"
   | "maxTerm"
+  | "postTermInterestMonths"
+  | "postTermInterestRate"
   | "minAmount"
   | "maxAmount"
   | "interestBasis"
@@ -30,6 +32,8 @@ const DEFAULT_TERMS_NEW: Pick<
 > = {
   interestRate: 12,
   maxTerm: 36,
+  postTermInterestMonths: 0,
+  postTermInterestRate: 0,
   minAmount: 100000,
   maxAmount: 10_000_000,
   interestBasis: "declining",
@@ -297,6 +301,8 @@ export function planLoanProductImports(
       loanCode,
       interestRate: interestRateRaw,
       maxTerm: Math.round(maxTermRaw),
+      postTermInterestMonths: match?.postTermInterestMonths ?? DEFAULT_TERMS_NEW.postTermInterestMonths,
+      postTermInterestRate: match?.postTermInterestRate ?? DEFAULT_TERMS_NEW.postTermInterestRate,
       minAmount: minAmountRaw,
       maxAmount: maxAmountRaw,
       interestBasis,

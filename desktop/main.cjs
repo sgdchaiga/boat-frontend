@@ -3,8 +3,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const settingsApi = require("./settings.cjs");
+const convertApi = require("./convert.cjs");
 
 let win = null;
 let db = null;
@@ -275,6 +276,21 @@ function registerIpc() {
   ipcMain.handle("boat:ocr:read-image", async (_event, payload) => {
     return readImageOcr(payload || {});
   });
+
+  ipcMain.handle("boat:convert:select-source", async () => {
+    const result = await dialog.showOpenDialog(win, { properties: ["openFile", "multiSelections"], filters: [{ name: "Convertible documents", extensions: ["docx", "doc", "xlsx", "xls", "pdf"] }] });
+    if (result.canceled) return [];
+    return result.filePaths.map((filePath) => { const stat = fs.statSync(filePath); return { path: filePath, name: path.basename(filePath), size: stat.size, extension: path.extname(filePath).toLowerCase() }; });
+  });
+  ipcMain.handle("boat:convert:select-output-folder", async () => {
+    const result = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
+    return result.canceled ? null : result.filePaths[0] || null;
+  });
+  ipcMain.handle("boat:convert:diagnostics", () => convertApi.diagnostics());
+  ipcMain.handle("boat:convert:history", (_event, payload) => convertApi.history(db, payload?.limit));
+  ipcMain.handle("boat:convert:prune-history", (_event, payload) => convertApi.pruneHistory(db, payload?.olderThanDays));
+  ipcMain.handle("boat:convert:clear-history", () => convertApi.clearHistory(db));
+  ipcMain.handle("boat:convert:to-pdf", (_event, payload) => convertApi.convertToPdf(db, String(payload?.sourcePath || ""), payload?.outputDirectory || null));
 
   ipcMain.handle("boat:pos:list-products", () => {
     return dbApi.listPosProducts(db);

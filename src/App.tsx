@@ -322,6 +322,7 @@ const EfrisModuleExtensionsPage = lazyNamed(() => import('./components/system/Ef
 const EfrisValidationCentrePage = lazyNamed(() => import('./components/system/EfrisValidationCentrePage'), 'EfrisValidationCentrePage');
 const BoatConnectPage = lazyNamed(() => import('./components/system/BoatConnectPage'), 'BoatConnectPage');
 const ImageDocumentConverterPage = lazyNamed(() => import('./components/tools/ImageDocumentConverterPage'), 'ImageDocumentConverterPage');
+const BoatConvertPage = lazyNamed(() => import('./components/tools/BoatConvertPage'), 'BoatConvertPage');
 const DataMigrationPage = lazyNamed(() => import('./components/DataMigrationPage'), 'DataMigrationPage');
 const IndustryIntelligencePage = lazyNamed(() => import('./components/IndustryIntelligencePage'), 'IndustryIntelligencePage');
 const SaccoAnnualAccountsPage = lazyNamed(() => import('./components/sacco/SaccoAnnualAccountsPage'), 'SaccoAnnualAccountsPage');
@@ -1017,6 +1018,7 @@ function AppContent() {
           enableWallet: user?.enable_wallet !== false,
            enablePayroll: user?.enable_payroll !== false,
             enableEfris: user?.enable_efris === true,
+           enableConvert: user?.enable_convert === true,
            enableMarketplace: user?.enable_marketplace === true,
           enableBudget: user?.enable_budget !== false,
           enableTreasury: user?.enable_treasury !== false,
@@ -1848,6 +1850,8 @@ function AppContent() {
         return <BoatConnectPage readOnly={access.readOnly} />;
       case 'image_document_converter':
         return <ImageDocumentConverterPage />;
+      case 'boat_convert':
+        return <BoatConvertPage />;
       case 'gl_accounts':
         return <GLAccountsPage />;
       case 'purchases_vendors':

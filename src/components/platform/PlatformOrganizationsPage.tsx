@@ -25,6 +25,7 @@ type Org = {
   enable_wallet?: boolean | null;
   enable_payroll?: boolean | null;
   enable_efris?: boolean | null;
+  enable_convert?: boolean | null;
   enable_marketplace?: boolean | null;
   enable_budget?: boolean | null;
   enable_treasury?: boolean | null;
@@ -217,6 +218,7 @@ export function PlatformOrganizationsPage() {
   const [editEnableWallet, setEditEnableWallet] = useState(true);
   const [editEnablePayroll, setEditEnablePayroll] = useState(true);
   const [editEnableEfris, setEditEnableEfris] = useState(false);
+  const [editEnableConvert, setEditEnableConvert] = useState(false);
   const [editEnableMarketplace, setEditEnableMarketplace] = useState(false);
   const [editEnableBudget, setEditEnableBudget] = useState(true);
   const [editEnableTreasury, setEditEnableTreasury] = useState(true);
@@ -678,6 +680,7 @@ export function PlatformOrganizationsPage() {
     setEditEnableWallet(org.enable_wallet !== false);
     setEditEnablePayroll(org.enable_payroll !== false);
     setEditEnableEfris(org.enable_efris === true);
+    setEditEnableConvert(org.enable_convert === true);
     setEditEnableMarketplace(org.enable_marketplace === true);
     setEditEnableBudget(org.enable_budget !== false);
     setEditEnableTreasury(org.enable_treasury !== false);
@@ -737,6 +740,7 @@ export function PlatformOrganizationsPage() {
         enable_wallet: editEnableWallet,
         enable_payroll: editEnablePayroll,
         enable_efris: editEnableEfris,
+        enable_convert: editEnableConvert,
         enable_marketplace: editEnableMarketplace,
         enable_budget: editEnableBudget,
         enable_treasury: editEnableTreasury,
@@ -833,7 +837,7 @@ export function PlatformOrganizationsPage() {
     }
     setSaving(true);
     setErr(null);
-    const { error } = await supabase.rpc("copy_organization_template", {
+    const { data: newOrganizationId, error } = await supabase.rpc("copy_organization_template", {
       p_source_organization_id: copySourceOrg.id,
       p_new_name: copyName.trim(),
       p_new_slug: slugify(copySlug.trim()),
@@ -842,6 +846,19 @@ export function PlatformOrganizationsPage() {
     if (error) {
       setErr(error.message);
       return;
+    }
+    // The legacy template RPC predates BOAT Convert; keep this entitlement consistent
+    // with the copied organization without broadening the RPC's write surface.
+    if (typeof newOrganizationId === "string") {
+      const { error: entitlementError } = await supabase
+        .from("organizations")
+        .update({ enable_convert: copySourceOrg.enable_convert === true })
+        .eq("id", newOrganizationId);
+      if (entitlementError) {
+        setErr(`Organization copied, but BOAT Convert entitlement needs review: ${entitlementError.message}`);
+        setSaving(false);
+        return;
+      }
     }
     setModal(null);
     setCopySourceOrg(null);
@@ -1624,6 +1641,10 @@ export function PlatformOrganizationsPage() {
                   onChange={(e) => setEditEnableEfris(e.target.checked)}
                 />
                 Enable EFRIS fiscalisation module
+              </label>
+              <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+                <input type="checkbox" className="mt-0.5" checked={editEnableConvert} onChange={(e) => setEditEnableConvert(e.target.checked)} />
+                <span><strong>Enable BOAT Convert</strong><span className="block text-xs text-slate-500">Allows this organization to use document conversion. Desktop files stay local; online files are processed only when a user starts a conversion.</span></span>
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                 <input

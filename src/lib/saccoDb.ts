@@ -638,6 +638,8 @@ export async function insertLoanRow(payload: {
   status: LoanStatus;
   interest_rate: number;
   term_months: number;
+  post_term_interest_months?: number;
+  post_term_interest_rate?: number;
   monthly_payment: number;
   approval_stage: number;
   purpose: string;

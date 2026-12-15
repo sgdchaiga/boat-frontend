@@ -45,6 +45,7 @@ export type ModuleId =
   | "agent"
   | "hotel_assessment"
   | "marketplace"
+  | "convert"
   | "control_centre";
 
 type ModuleAudience =
@@ -117,6 +118,7 @@ const MODULE_AUDIENCE: Record<ModuleId, ModuleAudience> = {
   agent: "both",
   hotel_assessment: "hotel",
   marketplace: "both",
+  convert: "both",
   control_centre: "both",
 };
 
@@ -162,6 +164,7 @@ const MODULE_REQUIRES_SUBSCRIPTION: Record<ModuleId, boolean> = {
   agent: false,
   hotel_assessment: false,
   marketplace: true,
+  convert: true,
   control_centre: true,
 };
 
@@ -230,6 +233,8 @@ export function getModuleAccess(input: {
   enablePayroll?: boolean;
   /** Platform: EFRIS fiscalisation module toggle. */
   enableEfris?: boolean;
+  /** Platform: BOAT Convert module toggle. */
+  enableConvert?: boolean;
   /** Platform: BOAT Market entitlement. */
   enableMarketplace?: boolean;
   /** Platform: Budget module toggle. */
@@ -274,6 +279,7 @@ export function getModuleAccess(input: {
     enableWallet,
     enablePayroll,
     enableEfris,
+    enableConvert,
     enableMarketplace,
     enableBudget,
     enableTreasury,
@@ -431,6 +437,10 @@ export function getModuleAccess(input: {
       readOnly: true,
       blockedReason: "EFRIS is not enabled for this organization. Ask a platform admin to turn it on.",
     };
+  }
+
+  if (moduleId === "convert" && enableConvert !== true) {
+    return { visible: false, readOnly: true, blockedReason: "BOAT Convert is not enabled for this organization. Ask a platform admin to turn it on." };
   }
 
   if (moduleId === "marketplace" && enableMarketplace !== true) {
@@ -689,6 +699,7 @@ export function pageToModuleId(page: string): ModuleId | null {
   if (page === "financial_modelling_studio") return null;
   if (page === "asset_verification") return "asset_verification";
   if (page === "image_document_converter") return null;
+  if (page === "boat_convert") return "convert";
   if (page.startsWith("efris_")) return "efris";
   if (page === "system_integrations") return null;
   if (page === "ecosystem") return "admin";

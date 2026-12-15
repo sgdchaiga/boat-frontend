@@ -85,6 +85,15 @@ export type BoatDesktopApi = {
   ocr?: {
     readImage: (payload: { dataUrl: string; fileName?: string }) => Promise<{ ok: boolean; text: string }>;
   };
+  convert?: {
+    selectSource: () => Promise<Array<{ path: string; name: string; size: number; extension: string }>>;
+    selectOutputFolder: () => Promise<string | null>;
+    diagnostics: () => Promise<{ available: boolean; detail: string }>;
+    history: (payload?: { limit?: number }) => Promise<Array<{ id: string; original_filename: string; source_format: string; output_format: string; created_at: string; status: string; output_filename: string | null; output_path: string | null; warning: string | null; error: string | null }>>;
+    pruneHistory: (payload: { olderThanDays: number }) => Promise<{ ok: boolean; deleted: number }>;
+    clearHistory: () => Promise<{ ok: boolean; deleted: number }>;
+    toPdf: (payload: { sourcePath: string; outputDirectory?: string | null }) => Promise<{ ok: boolean; status: string; outputPath: string | null; outputFilename: string | null; warning: string | null; error?: string }>;
+  };
   license: {
     getDeviceId: () => Promise<{ deviceId: string }>;
   };

@@ -8,6 +8,15 @@ contextBridge.exposeInMainWorld("boatDesktop", {
   ocr: {
     readImage: (payload) => ipcRenderer.invoke("boat:ocr:read-image", payload),
   },
+  convert: {
+    selectSource: () => ipcRenderer.invoke("boat:convert:select-source"),
+    selectOutputFolder: () => ipcRenderer.invoke("boat:convert:select-output-folder"),
+    diagnostics: () => ipcRenderer.invoke("boat:convert:diagnostics"),
+    history: (payload) => ipcRenderer.invoke("boat:convert:history", payload),
+    pruneHistory: (payload) => ipcRenderer.invoke("boat:convert:prune-history", payload),
+    clearHistory: () => ipcRenderer.invoke("boat:convert:clear-history"),
+    toPdf: (payload) => ipcRenderer.invoke("boat:convert:to-pdf", payload),
+  },
   settings: {
     get: () => ipcRenderer.invoke("boat:settings:get"),
     update: (payload) => ipcRenderer.invoke("boat:settings:update", payload),

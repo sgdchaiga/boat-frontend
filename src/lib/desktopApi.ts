@@ -21,6 +21,13 @@ export const desktopApi = {
     if (!api?.ocr) return { ok: false as const, text: "", message: "Desktop OCR bridge is unavailable." };
     return api.ocr.readImage(payload);
   },
+  async selectConversionSources() { const api = getDesktopApi(); return api?.convert ? api.convert.selectSource() : []; },
+  async selectConversionOutputFolder() { const api = getDesktopApi(); return api?.convert ? api.convert.selectOutputFolder() : null; },
+  async getConversionDiagnostics() { const api = getDesktopApi(); return api?.convert ? api.convert.diagnostics() : { available: false, detail: "BOAT Convert is available in BOAT Desktop only." }; },
+  async listConversionHistory() { const api = getDesktopApi(); return api?.convert ? api.convert.history({ limit: 50 }) : []; },
+  async pruneConversionHistory(olderThanDays: number) { const api = getDesktopApi(); return api?.convert ? api.convert.pruneHistory({ olderThanDays }) : { ok: false, deleted: 0 }; },
+  async clearConversionHistory() { const api = getDesktopApi(); return api?.convert ? api.convert.clearHistory() : { ok: false, deleted: 0 }; },
+  async convertToPdf(sourcePath: string, outputDirectory?: string | null) { const api = getDesktopApi(); return api?.convert ? api.convert.toPdf({ sourcePath, outputDirectory }) : { ok: false, status: "failed", outputPath: null, outputFilename: null, warning: null, error: "BOAT Convert is available in BOAT Desktop only." }; },
   async health() {
     const api = getDesktopApi();
     if (!api) return { ok: false as const, sqlitePath: "" };
