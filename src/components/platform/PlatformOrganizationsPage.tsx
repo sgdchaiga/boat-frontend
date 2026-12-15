@@ -26,6 +26,7 @@ type Org = {
   enable_payroll?: boolean | null;
   enable_efris?: boolean | null;
   enable_convert?: boolean | null;
+  enable_business_toolkit?: boolean | null;
   enable_marketplace?: boolean | null;
   enable_budget?: boolean | null;
   enable_treasury?: boolean | null;
@@ -219,6 +220,7 @@ export function PlatformOrganizationsPage() {
   const [editEnablePayroll, setEditEnablePayroll] = useState(true);
   const [editEnableEfris, setEditEnableEfris] = useState(false);
   const [editEnableConvert, setEditEnableConvert] = useState(false);
+  const [editEnableBusinessToolkit, setEditEnableBusinessToolkit] = useState(false);
   const [editEnableMarketplace, setEditEnableMarketplace] = useState(false);
   const [editEnableBudget, setEditEnableBudget] = useState(true);
   const [editEnableTreasury, setEditEnableTreasury] = useState(true);
@@ -681,6 +683,7 @@ export function PlatformOrganizationsPage() {
     setEditEnablePayroll(org.enable_payroll !== false);
     setEditEnableEfris(org.enable_efris === true);
     setEditEnableConvert(org.enable_convert === true);
+    setEditEnableBusinessToolkit(org.enable_business_toolkit === true);
     setEditEnableMarketplace(org.enable_marketplace === true);
     setEditEnableBudget(org.enable_budget !== false);
     setEditEnableTreasury(org.enable_treasury !== false);
@@ -741,6 +744,7 @@ export function PlatformOrganizationsPage() {
         enable_payroll: editEnablePayroll,
         enable_efris: editEnableEfris,
         enable_convert: editEnableConvert,
+        enable_business_toolkit: editEnableBusinessToolkit,
         enable_marketplace: editEnableMarketplace,
         enable_budget: editEnableBudget,
         enable_treasury: editEnableTreasury,
@@ -1645,6 +1649,10 @@ export function PlatformOrganizationsPage() {
               <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
                 <input type="checkbox" className="mt-0.5" checked={editEnableConvert} onChange={(e) => setEditEnableConvert(e.target.checked)} />
                 <span><strong>Enable BOAT Convert</strong><span className="block text-xs text-slate-500">Allows this organization to use document conversion. Desktop files stay local; online files are processed only when a user starts a conversion.</span></span>
+              </label>
+              <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+                <input type="checkbox" className="mt-0.5" checked={editEnableBusinessToolkit} onChange={(e) => setEditEnableBusinessToolkit(e.target.checked)} />
+                <span><strong>Enable Business Toolkit</strong><span className="block text-xs text-slate-500">Allows this organization to open BOAT Toolkit workspaces. Individual underlying modules and approval controls remain enforced.</span></span>
               </label>
               <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                 <input

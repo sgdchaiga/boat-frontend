@@ -133,6 +133,8 @@ interface AuthUser {
   enable_efris?: boolean;
   /** Platform: BOAT Convert entitlement. */
   enable_convert?: boolean;
+  /** Platform: Business Toolkit entitlement. */
+  enable_business_toolkit?: boolean;
   /** Platform: BOAT Market entitlement. */
   enable_marketplace?: boolean;
   /** Platform: Budget module toggle. */
@@ -329,6 +331,7 @@ type TenantProfile = {
   enable_payroll: boolean;
   enable_efris: boolean;
   enable_convert: boolean;
+  enable_business_toolkit: boolean;
   enable_marketplace: boolean;
   enable_budget: boolean;
   enable_treasury: boolean;
@@ -431,6 +434,7 @@ function localTenantDefaults(): TenantProfile {
     enable_payroll: parseLocalBool(import.meta.env.VITE_LOCAL_ENABLE_PAYROLL, true),
     enable_efris: parseLocalBool(import.meta.env.VITE_LOCAL_ENABLE_EFRIS, false),
     enable_convert: parseLocalBool(import.meta.env.VITE_LOCAL_ENABLE_CONVERT, true),
+    enable_business_toolkit: parseLocalBool(import.meta.env.VITE_LOCAL_ENABLE_BUSINESS_TOOLKIT, true),
     enable_marketplace: parseLocalBool(import.meta.env.VITE_LOCAL_ENABLE_MARKETPLACE, false),
     enable_budget: parseLocalBool(import.meta.env.VITE_LOCAL_ENABLE_BUDGET, true),
     enable_treasury: parseLocalBool(import.meta.env.VITE_LOCAL_ENABLE_TREASURY, true),
@@ -603,6 +607,7 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
     enable_payroll: true,
     enable_efris: false,
     enable_convert: false,
+    enable_business_toolkit: false,
     enable_marketplace: false,
     enable_budget: true,
     enable_treasury: true,
@@ -654,7 +659,7 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
       supabase
         .from("organizations")
         .select(
-          "business_type, app_version, sales_workflow, desktop_device_limit, enable_fixed_assets, enable_insurance, enable_asset_verification, enable_communications, enable_wallet, enable_payroll, enable_efris, enable_convert, enable_marketplace, enable_budget, enable_treasury, enable_reconciliation, enable_agent, enable_assistant, enable_cashbook_mode, school_layout_mode, enable_boat_connect, enable_hotel_assessment, enable_manufacturing, enable_reports, enable_accounting, enable_inventory, enable_purchases, hotel_enable_smart_room_charges, school_enable_reports, school_enable_fixed_deposit, school_enable_accounting, school_enable_inventory, school_enable_purchases, purchases_require_po_approval, purchases_require_bill_approval"
+          "business_type, app_version, sales_workflow, desktop_device_limit, enable_fixed_assets, enable_insurance, enable_asset_verification, enable_communications, enable_wallet, enable_payroll, enable_efris, enable_convert, enable_business_toolkit, enable_marketplace, enable_budget, enable_treasury, enable_reconciliation, enable_agent, enable_assistant, enable_cashbook_mode, school_layout_mode, enable_boat_connect, enable_hotel_assessment, enable_manufacturing, enable_reports, enable_accounting, enable_inventory, enable_purchases, hotel_enable_smart_room_charges, school_enable_reports, school_enable_fixed_deposit, school_enable_accounting, school_enable_inventory, school_enable_purchases, purchases_require_po_approval, purchases_require_bill_approval"
         )
         .eq("id", organization_id)
         .maybeSingle(),
@@ -692,6 +697,7 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
       enable_payroll?: boolean | null;
       enable_efris?: boolean | null;
       enable_convert?: boolean | null;
+      enable_business_toolkit?: boolean | null;
       enable_marketplace?: boolean | null;
       enable_budget?: boolean | null;
       enable_treasury?: boolean | null;
@@ -749,6 +755,7 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
       enable_payroll: org?.enable_payroll !== false,
       enable_efris: org?.enable_efris === true,
       enable_convert: org?.enable_convert === true,
+      enable_business_toolkit: org?.enable_business_toolkit === true,
       enable_marketplace: org?.enable_marketplace === true,
       enable_budget: org?.enable_budget !== false,
       enable_treasury: org?.enable_treasury !== false,

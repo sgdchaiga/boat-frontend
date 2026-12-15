@@ -323,6 +323,21 @@ const EfrisValidationCentrePage = lazyNamed(() => import('./components/system/Ef
 const BoatConnectPage = lazyNamed(() => import('./components/system/BoatConnectPage'), 'BoatConnectPage');
 const ImageDocumentConverterPage = lazyNamed(() => import('./components/tools/ImageDocumentConverterPage'), 'ImageDocumentConverterPage');
 const BoatConvertPage = lazyNamed(() => import('./components/tools/BoatConvertPage'), 'BoatConvertPage');
+const BusinessToolkitDashboard = lazyNamed(() => import('./components/tools/BusinessToolkitDashboard'), 'BusinessToolkitDashboard');
+const BoatDataCleanPage = lazyNamed(() => import('./components/tools/BoatDataCleanPage'), 'BoatDataCleanPage');
+const BoatReconcilePage = lazyNamed(() => import('./components/tools/BoatReconcilePage'), 'BoatReconcilePage');
+const BoatFinancialAnalystPage = lazyNamed(() => import('./components/tools/BoatFinancialAnalystPage'), 'BoatFinancialAnalystPage');
+const BoatAccountsProductionPage = lazyNamed(() => import('./components/tools/BoatAccountsProductionPage'), 'BoatAccountsProductionPage');
+const BoatReportBuilderPage = lazyNamed(() => import('./components/tools/BoatReportBuilderPage'), 'BoatReportBuilderPage');
+const BoatVerifyPage = lazyNamed(() => import('./components/tools/BoatVerifyPage'), 'BoatVerifyPage');
+const BoatManagerPage = lazyNamed(() => import('./components/tools/BoatManagerPage'), 'BoatManagerPage');
+const BoatStatementsWorkspacePage = lazyNamed(() => import('./components/tools/BoatStatementsWorkspacePage'), 'BoatStatementsWorkspacePage');
+const BoatAuditPage = lazyNamed(() => import('./components/tools/BoatAuditPage'), 'BoatAuditPage');
+const BoatDocScanPage = lazyNamed(() => import('./components/tools/BoatDocScanPage'), 'BoatDocScanPage');
+const BoatCompliancePage = lazyNamed(() => import('./components/tools/BoatCompliancePage'), 'BoatCompliancePage');
+const BoatTasksPage = lazyNamed(() => import('./components/tools/BoatTasksPage'), 'BoatTasksPage');
+const BoatFormsPage = lazyNamed(() => import('./components/tools/BoatFormsPage'), 'BoatFormsPage');
+const BoatAssistantPage = lazyNamed(() => import('./components/tools/BoatAssistantPage'), 'BoatAssistantPage');
 const DataMigrationPage = lazyNamed(() => import('./components/DataMigrationPage'), 'DataMigrationPage');
 const IndustryIntelligencePage = lazyNamed(() => import('./components/IndustryIntelligencePage'), 'IndustryIntelligencePage');
 const SaccoAnnualAccountsPage = lazyNamed(() => import('./components/sacco/SaccoAnnualAccountsPage'), 'SaccoAnnualAccountsPage');
@@ -1019,6 +1034,7 @@ function AppContent() {
            enablePayroll: user?.enable_payroll !== false,
             enableEfris: user?.enable_efris === true,
            enableConvert: user?.enable_convert === true,
+           enableBusinessToolkit: user?.enable_business_toolkit === true,
            enableMarketplace: user?.enable_marketplace === true,
           enableBudget: user?.enable_budget !== false,
           enableTreasury: user?.enable_treasury !== false,
@@ -1852,6 +1868,36 @@ function AppContent() {
         return <ImageDocumentConverterPage />;
       case 'boat_convert':
         return <BoatConvertPage />;
+      case 'business_toolkit':
+        return <BusinessToolkitDashboard onNavigate={navigate} />;
+      case 'boat_dataclean':
+        return <BoatDataCleanPage />;
+      case 'boat_reconcile':
+        return <BoatReconcilePage onNavigate={navigate} />;
+      case 'boat_financial_analyst':
+        return <BoatFinancialAnalystPage onNavigate={navigate} />;
+      case 'boat_accounts_production':
+        return <BoatAccountsProductionPage onNavigate={navigate} />;
+      case 'boat_report_builder':
+        return <BoatReportBuilderPage />;
+      case 'boat_verify':
+        return <BoatVerifyPage />;
+      case 'boat_manager':
+        return <BoatManagerPage />;
+      case 'boat_financial_statements':
+        return <BoatStatementsWorkspacePage onNavigate={navigate} />;
+      case 'boat_audit':
+        return <BoatAuditPage />;
+      case 'boat_docscan':
+        return <BoatDocScanPage />;
+      case 'boat_compliance':
+        return <BoatCompliancePage />;
+      case 'boat_tasks':
+        return <BoatTasksPage />;
+      case 'boat_forms':
+        return <BoatFormsPage />;
+      case 'boat_assistant':
+        return <BoatAssistantPage onNavigate={navigate} />;
       case 'gl_accounts':
         return <GLAccountsPage />;
       case 'purchases_vendors':

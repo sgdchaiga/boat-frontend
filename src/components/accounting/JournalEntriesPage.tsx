@@ -751,6 +751,31 @@ export function JournalEntriesPage() {
     setDrillEntry(entry);
     setDrillSourceData(null);
     if (!entry.reference_id || !entry.reference_type) return;
+    // Reversal journals keep the original journal ID as their manual reference.
+    // Resolve it so the audit trail shows both sides of the double entry.
+    if (entry.reference_type === "manual" && /^Reversal(?:\s|:|\b)/i.test(entry.description || "")) {
+      const originalQuery = supabase
+        .from("journal_entries")
+        .select("id,transaction_id,entry_date,description,reference_type,reference_id,journal_entry_lines(debit,credit,line_description,gl_accounts(account_code,account_name))")
+        .eq("id", entry.reference_id)
+        .maybeSingle();
+      const originalResult = orgId ? await originalQuery.eq("organization_id", orgId) : await originalQuery;
+      if (originalResult.error) {
+        setDrillSourceData({ trace_status: "Original journal could not be loaded", error: originalResult.error.message });
+        return;
+      }
+      const original = originalResult.data as Record<string, unknown> | null;
+      if (!original) {
+        setDrillSourceData({ trace_status: "Original journal is missing", original_journal_id: entry.reference_id });
+        return;
+      }
+      setDrillSourceData({
+        trace_status: "Reversal linked to its original journal",
+        explanation: "This manual journal reverses every debit and credit in the original entry below. The original source transaction is identified by its source type and source reference ID.",
+        original_journal: original,
+      });
+      return;
+    }
     if (entry.reference_type === "pos") {
       const referenceId = entry.reference_id;
       const [hotelOrderRes, retailSaleRes, paymentsRes, stockMovesRes] = await Promise.all([
@@ -1512,6 +1537,11 @@ export function JournalEntriesPage() {
                 A number such as <strong>{drillEntry.transaction_id || "JE-xxxxx"}</strong> identifies this journal only.
                 Trace the POS order using the <strong>Source reference ID</strong>. The trace below searches hotel POS,
                 retail POS, linked payments, and stock movements.
+              </div>
+            )}
+            {drillEntry.reference_type === "manual" && /^Reversal(?:\s|:|\b)/i.test(drillEntry.description || "") && (
+              <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                This is a reversal. The original journal and its complete double entry are shown below, including the original source type and source reference ID.
               </div>
             )}
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">

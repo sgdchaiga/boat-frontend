@@ -46,6 +46,7 @@ export type ModuleId =
   | "hotel_assessment"
   | "marketplace"
   | "convert"
+  | "business_toolkit"
   | "control_centre";
 
 type ModuleAudience =
@@ -119,6 +120,7 @@ const MODULE_AUDIENCE: Record<ModuleId, ModuleAudience> = {
   hotel_assessment: "hotel",
   marketplace: "both",
   convert: "both",
+  business_toolkit: "both",
   control_centre: "both",
 };
 
@@ -165,6 +167,7 @@ const MODULE_REQUIRES_SUBSCRIPTION: Record<ModuleId, boolean> = {
   hotel_assessment: false,
   marketplace: true,
   convert: true,
+  business_toolkit: true,
   control_centre: true,
 };
 
@@ -235,6 +238,8 @@ export function getModuleAccess(input: {
   enableEfris?: boolean;
   /** Platform: BOAT Convert module toggle. */
   enableConvert?: boolean;
+  /** Platform: Business Toolkit entitlement. */
+  enableBusinessToolkit?: boolean;
   /** Platform: BOAT Market entitlement. */
   enableMarketplace?: boolean;
   /** Platform: Budget module toggle. */
@@ -280,6 +285,7 @@ export function getModuleAccess(input: {
     enablePayroll,
     enableEfris,
     enableConvert,
+    enableBusinessToolkit,
     enableMarketplace,
     enableBudget,
     enableTreasury,
@@ -441,6 +447,9 @@ export function getModuleAccess(input: {
 
   if (moduleId === "convert" && enableConvert !== true) {
     return { visible: false, readOnly: true, blockedReason: "BOAT Convert is not enabled for this organization. Ask a platform admin to turn it on." };
+  }
+  if (moduleId === "business_toolkit" && enableBusinessToolkit !== true) {
+    return { visible: false, readOnly: true, blockedReason: "Business Toolkit is not enabled for this organization. Ask a platform admin to turn it on." };
   }
 
   if (moduleId === "marketplace" && enableMarketplace !== true) {
@@ -699,6 +708,7 @@ export function pageToModuleId(page: string): ModuleId | null {
   if (page === "financial_modelling_studio") return null;
   if (page === "asset_verification") return "asset_verification";
   if (page === "image_document_converter") return null;
+  if (["business_toolkit", "boat_dataclean", "boat_reconcile", "boat_financial_analyst", "boat_accounts_production", "boat_report_builder", "boat_verify", "boat_manager", "boat_financial_statements", "boat_audit", "boat_docscan", "boat_compliance", "boat_tasks", "boat_forms", "boat_assistant"].includes(page)) return "business_toolkit";
   if (page === "boat_convert") return "convert";
   if (page.startsWith("efris_")) return "efris";
   if (page === "system_integrations") return null;

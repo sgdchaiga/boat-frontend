@@ -850,7 +850,7 @@ export async function reverseJournalEntriesByReference(
   const { data: entries, error: entryError } = await filterByOrganizationId(
     supabase
       .from("journal_entries")
-      .select("id,entry_date,description")
+      .select("id,transaction_id,entry_date,description")
       .eq("reference_type", referenceType)
       .eq("reference_id", referenceId)
       .eq("is_deleted", false),
@@ -863,7 +863,7 @@ export async function reverseJournalEntriesByReference(
     : businessTodayISO();
 
   let reversed = 0;
-  for (const entry of (entries || []) as Array<{ id: string; entry_date: string; description: string }>) {
+  for (const entry of (entries || []) as Array<{ id: string; transaction_id: string | null; entry_date: string; description: string }>) {
     const reversalQuery = filterByOrganizationId(
       supabase
         .from("journal_entries")
@@ -884,8 +884,8 @@ export async function reverseJournalEntriesByReference(
       .eq("journal_entry_id", entry.id);
     if (lineError) return { ok: false, error: lineError.message };
     const result = await createJournalEntry({
-       entry_date: reversalDate,
-      description: `Reversal: ${entry.description} (${reason})`,
+      entry_date: reversalDate,
+      description: `Reversal of ${entry.transaction_id || entry.id}: ${entry.description} (${reason})`,
       reference_type: "manual",
       reference_id: entry.id,
       created_by: createdBy,
@@ -3192,7 +3192,11 @@ async function buildBillDebitLines(
   });
 }
 
-/** Asset GL for vendor prepayment / excess (prepaid, advance, deposit, or unearned in name). */
+/** Asset GL for vendor prepayments / excess payments.
+ *
+ * A staff advance is a receivable from an employee, not a balance with a
+ * supplier. Do not use it as a fallback for an unallocated vendor payment.
+ */
 async function findVendorAdvanceAssetAccountId(): Promise<string | null> {
   const orgId = await resolveOrganizationId();
   const { data } = await filterByOrganizationId(
@@ -3206,17 +3210,13 @@ async function findVendorAdvanceAssetAccountId(): Promise<string | null> {
   const list = normalizeGlAccountRows((data || []) as unknown[])
     .filter((a) => a.is_active && a.account_type === "asset")
     .map((a) => ({ id: a.id, account_name: a.account_name }))
-    .filter(
-    (a) => !(a.account_name || "").toLowerCase().includes("cash")
-  );
-  const byName = (sub: string) =>
-    list.find((a) => (a.account_name || "").toLowerCase().includes(sub))?.id ?? null;
+    .filter((a) => !/cash|staff|employee|payroll|salary|wage|loan|imprest/i.test(a.account_name || ""));
+  const byPattern = (pattern: RegExp) =>
+    list.find((a) => pattern.test(a.account_name || ""))?.id ?? null;
   return (
-    byName("prepaid") ??
-    byName("advance") ??
-    byName("deposit") ??
-    byName("unearned") ??
-    list[0]?.id ??
+    byPattern(/vendor.*(advance|prepay|deposit)|supplier.*(advance|prepay|deposit)/i) ??
+    byPattern(/prepaid|prepayment/i) ??
+    byPattern(/advance|deposit/i) ??
     null
   );
 }
@@ -3296,7 +3296,7 @@ export async function createJournalForVendorPayment(
       return {
         ok: false,
         error:
-          "No asset GL account found for vendor advance/unearned (add a prepaid or advance asset, or any asset account).",
+          "No vendor prepayment/advance asset GL account is configured. Add an active asset account such as 'Vendor Prepayments' or allocate the payment to a bill. Staff advances cannot be used for supplier payments.",
       };
     }
     lines.push({

@@ -1178,6 +1178,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
     { name: 'Operations Dashboard', icon: LayoutDashboard, page: 'practice_dashboard' },
     { name: 'Clients', icon: UsersRound, page: 'practice_clients' },
     { name: 'Engagements', icon: Briefcase, page: 'practice_engagements' },
+    { name: 'Business Toolkit', icon: Briefcase, page: 'business_toolkit' },
     { name: 'My Work', icon: CheckSquare, page: 'practice_my_work' },
       { name: 'Document Vault', icon: FileText, page: 'practice_documents' },
       { name: 'Document Requests', icon: FileText, page: 'practice_document_requests' },
@@ -1393,6 +1394,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       { group: 'Import', items: [
         { name: 'Data migration', page: 'data_migration' },
         { name: 'BOAT Convert', page: 'boat_convert' },
+        { name: 'Business Toolkit', page: 'business_toolkit' },
         { name: 'Image to Excel / Word', page: 'image_document_converter' },
       ] },
       { name: 'Intelligence', page: 'industry_intelligence' },

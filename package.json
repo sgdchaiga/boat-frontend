@@ -75,6 +75,7 @@
     "react-dom": "^18.3.1",
     "react-hot-toast": "^2.6.0",
     "recharts": "^2.15.4",
+    "tesseract.js": "^7.0.0",
     "xlsx": "npm:@e965/xlsx@^0.20.3"
   },
   "optionalDependencies": {
