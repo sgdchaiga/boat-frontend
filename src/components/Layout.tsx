@@ -295,6 +295,9 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       });
     return () => { cancelled = true; };
   }, [user?.id]);
+  const enableConvert = user?.enable_convert === true || liveModuleEntitlements.enableConvert;
+  const enableBusinessToolkit =
+    user?.enable_business_toolkit === true || liveModuleEntitlements.enableBusinessToolkit;
   const { mode: generalBusinessMode, setMode: setGeneralBusinessMode } = useGeneralBusinessMode(user?.id, user?.organization_id);
   const generalBusinessCashbookEnabled = user?.enable_cashbook_mode === true;
   const effectiveGeneralBusinessMode = generalBusinessCashbookEnabled ? generalBusinessMode : 'modern';
@@ -1586,10 +1589,10 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       ? [...baseNavigation, { name: 'Asset Verification', icon: PackageCheck, page: 'asset_verification' }]
       : baseNavigation;
     if (enableInsurance) navigation.push({ name: 'Insurance', icon: Shield, page: 'insurance' });
-    if (user?.enable_business_toolkit === true || liveModuleEntitlements.enableBusinessToolkit) {
+    if (enableBusinessToolkit) {
       navigation.push({ name: 'Business Toolkit', icon: Briefcase, page: 'business_toolkit' });
     }
-    if (user?.enable_convert === true || liveModuleEntitlements.enableConvert) {
+    if (enableConvert) {
       navigation.push({ name: 'BOAT Convert', icon: FileText, page: 'boat_convert' });
     }
     // Academy is shared by every operational workspace. Accounting Practice already
@@ -1764,6 +1767,8 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
         enableWallet: allowWallet,
         enablePayroll: allowPayroll,
         enableEfris,
+        enableConvert,
+        enableBusinessToolkit,
         enableMarketplace: allowMarketplace,
         enableBudget: allowBudget,
         enableTreasury,
@@ -1818,6 +1823,8 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       allowBoatConnect,
       allowHotelAssessment,
       allowManufacturing,
+      enableConvert,
+      enableBusinessToolkit,
     ]
   );
   const schoolSearchResults = useMemo(() => {
@@ -1848,6 +1855,8 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       enableWallet: allowWallet,
       enablePayroll: allowPayroll,
       enableEfris,
+      enableConvert,
+      enableBusinessToolkit,
       enableMarketplace: allowMarketplace,
       enableBudget: allowBudget,
       enableTreasury,
