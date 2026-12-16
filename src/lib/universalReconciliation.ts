@@ -10,6 +10,8 @@ export type MatchSuggestion = {
 export type ReconciliationConfig = {
   referenceColumn?: string;
   amountColumn?: string;
+  debitColumn?: string;
+  creditColumn?: string;
   dateColumn?: string;
   descriptionColumn?: string;
   dateToleranceDays: number;
@@ -21,6 +23,15 @@ export function reconciliationHeaders(rows: ReconciliationRow[]) { return [...ne
 export function parseReconciliationAmount(value: string | undefined) {
   const number = Number(String(value ?? "").replace(/[^0-9.-]/g, "").replace(/(?!^)-/g, ""));
   return Number.isFinite(number) ? number : null;
+}
+function mappedAmount(row: ReconciliationRow, config: ReconciliationConfig) {
+  // A debit/credit pair is more faithful than an amount column when both are supplied.
+  if (config.debitColumn || config.creditColumn) {
+    const debit = parseReconciliationAmount(row[config.debitColumn || ""]);
+    const credit = parseReconciliationAmount(row[config.creditColumn || ""]);
+    if (debit !== null || credit !== null) return Math.abs(credit || 0) - Math.abs(debit || 0);
+  }
+  return parseReconciliationAmount(row[config.amountColumn || ""]);
 }
 function normalized(value: string | undefined) { return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
 function dateDistance(left: string | undefined, right: string | undefined) {
@@ -40,8 +51,8 @@ export function suggestReconciliationMatches(leftRows: ReconciliationRow[], righ
   leftRows.forEach((left, leftIndex) => {
     const candidates = rightRows.map((right, rightIndex) => {
       if (usedRight.has(rightIndex)) return null;
-      const leftAmount = parseReconciliationAmount(left[config.amountColumn || ""]);
-      const rightAmount = parseReconciliationAmount(right[config.amountColumn || ""]);
+      const leftAmount = mappedAmount(left, config);
+      const rightAmount = mappedAmount(right, config);
       const amountMatch = leftAmount !== null && rightAmount !== null && Math.abs(leftAmount - rightAmount) <= config.amountTolerance;
       const refLeft = normalized(left[config.referenceColumn || ""]); const refRight = normalized(right[config.referenceColumn || ""]);
       const referenceMatch = Boolean(refLeft && refRight && refLeft === refRight);
