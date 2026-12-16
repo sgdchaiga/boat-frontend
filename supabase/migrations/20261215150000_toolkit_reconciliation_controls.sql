@@ -85,6 +85,14 @@ ALTER TABLE public.toolkit_reconciliation_matches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.toolkit_reconciliation_match_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.toolkit_reconciliation_events ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS toolkit_reconciliation_rules_same_org ON public.toolkit_reconciliation_rules;
+DROP POLICY IF EXISTS toolkit_reconciliation_sessions_same_org ON public.toolkit_reconciliation_sessions;
+DROP POLICY IF EXISTS toolkit_reconciliation_datasets_same_org ON public.toolkit_reconciliation_datasets;
+DROP POLICY IF EXISTS toolkit_reconciliation_matches_same_org ON public.toolkit_reconciliation_matches;
+DROP POLICY IF EXISTS toolkit_reconciliation_members_same_org ON public.toolkit_reconciliation_match_members;
+DROP POLICY IF EXISTS toolkit_reconciliation_events_same_org ON public.toolkit_reconciliation_events;
+DROP POLICY IF EXISTS toolkit_reconciliation_events_insert_same_org ON public.toolkit_reconciliation_events;
+
 CREATE POLICY toolkit_reconciliation_rules_same_org ON public.toolkit_reconciliation_rules FOR ALL TO authenticated USING (EXISTS (SELECT 1 FROM public.staff s WHERE s.id = auth.uid() AND s.organization_id = toolkit_reconciliation_rules.organization_id)) WITH CHECK (EXISTS (SELECT 1 FROM public.staff s WHERE s.id = auth.uid() AND s.organization_id = toolkit_reconciliation_rules.organization_id));
 CREATE POLICY toolkit_reconciliation_sessions_same_org ON public.toolkit_reconciliation_sessions FOR ALL TO authenticated USING (EXISTS (SELECT 1 FROM public.staff s WHERE s.id = auth.uid() AND s.organization_id = toolkit_reconciliation_sessions.organization_id)) WITH CHECK (EXISTS (SELECT 1 FROM public.staff s WHERE s.id = auth.uid() AND s.organization_id = toolkit_reconciliation_sessions.organization_id));
 CREATE POLICY toolkit_reconciliation_datasets_same_org ON public.toolkit_reconciliation_datasets FOR ALL TO authenticated USING (EXISTS (SELECT 1 FROM public.toolkit_reconciliation_sessions r JOIN public.staff s ON s.organization_id = r.organization_id WHERE r.id = toolkit_reconciliation_datasets.session_id AND s.id = auth.uid())) WITH CHECK (EXISTS (SELECT 1 FROM public.toolkit_reconciliation_sessions r JOIN public.staff s ON s.organization_id = r.organization_id WHERE r.id = toolkit_reconciliation_datasets.session_id AND s.id = auth.uid()));

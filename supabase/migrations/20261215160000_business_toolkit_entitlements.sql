@@ -23,6 +23,9 @@ CREATE INDEX IF NOT EXISTS idx_toolkit_usage_events_org_tool_time
 
 ALTER TABLE public.toolkit_usage_events ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS toolkit_usage_events_same_org ON public.toolkit_usage_events;
+DROP POLICY IF EXISTS toolkit_usage_events_insert_same_org ON public.toolkit_usage_events;
+
 CREATE POLICY toolkit_usage_events_same_org ON public.toolkit_usage_events FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.staff s WHERE s.id = auth.uid() AND s.organization_id = toolkit_usage_events.organization_id));
 

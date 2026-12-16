@@ -46,6 +46,11 @@ ALTER TABLE public.toolkit_workspaces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.toolkit_projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.toolkit_project_events ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS toolkit_workspaces_same_org ON public.toolkit_workspaces;
+DROP POLICY IF EXISTS toolkit_projects_same_org ON public.toolkit_projects;
+DROP POLICY IF EXISTS toolkit_project_events_same_org ON public.toolkit_project_events;
+DROP POLICY IF EXISTS toolkit_project_events_insert_same_org ON public.toolkit_project_events;
+
 CREATE POLICY toolkit_workspaces_same_org ON public.toolkit_workspaces FOR ALL TO authenticated
   USING (EXISTS (SELECT 1 FROM public.staff s WHERE s.id = auth.uid() AND s.organization_id = toolkit_workspaces.organization_id))
   WITH CHECK (EXISTS (SELECT 1 FROM public.staff s WHERE s.id = auth.uid() AND s.organization_id = toolkit_workspaces.organization_id));
