@@ -655,7 +655,7 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
       return empty;
     }
 
-    const [{ data: orgRow, error: orgError }, { data: subRows, error: subError }, { data: controlCentreEnabled, error: featureError }] = await Promise.all([
+    const [{ data: orgRow, error: orgError }, { data: subRows, error: subError }, { data: controlCentreEnabled }] = await Promise.all([
       supabase
         .from("organizations")
         .select(
@@ -671,11 +671,12 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
         .limit(1),
       supabase.rpc("has_organization_feature", { p_organization_id: organization_id, p_feature_code: "control_centre" }),
     ]);
+    // The organization row is authoritative for tenant entitlements. A transient
+    // subscription/RPC failure must not discard it and silently replace enabled
+    // modules with the conservative empty profile.
     if (orgError) throw orgError;
-    if (subError) throw subError;
-    if (featureError && !IS_LOCAL_AUTH_MODE) throw featureError;
 
-    const sub = (subRows || [])[0] as
+    const sub = (subError ? [] : subRows || [])[0] as
       | {
           status?: string | null;
           period_end?: string | null;
