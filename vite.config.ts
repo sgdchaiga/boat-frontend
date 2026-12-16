@@ -50,9 +50,13 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             if (!id.includes("node_modules")) return undefined;
-            if (id.includes("pdfjs-dist") || id.includes("jspdf") || id.includes("html2canvas") || id.includes("dompurify")) {
-              return "vendor-pdf";
-            }
+            // Keep document tooling off the initial application path. These packages
+            // are loaded only by Convert, DocScan, and report-export workflows.
+            if (id.includes("pdfjs-dist")) return "vendor-pdf-renderer";
+            if (id.includes("pdf-lib")) return "vendor-pdf-editor";
+            if (id.includes("jspdf") || id.includes("html2canvas") || id.includes("dompurify")) return "vendor-pdf-export";
+            if (id.includes("tesseract.js") || id.includes("tesseract.js-core")) return "vendor-ocr";
+            if (id.includes("/docx/") || id.includes("node_modules\\docx\\")) return "vendor-docx";
             if (id.includes("xlsx")) return "vendor-xlsx";
             if (id.includes("recharts") || id.includes("d3-")) return "vendor-charts";
             if (id.includes("@supabase")) return "vendor-supabase";
