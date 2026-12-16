@@ -51,6 +51,7 @@ import { SCHOOL_PAGE } from '@/lib/schoolPages';
 import { VSLA_PAGE } from '@/lib/vslaPages';
 import { PAYROLL_PAGE } from '@/lib/payrollPages';
 import { useAuth } from '../contexts/AuthContext';
+import { supabase } from '@/lib/supabase';
 import { getModuleAccess, isPageAllowedForBusinessType, pageToModuleId } from '../lib/moduleAccess';
 import { isPageAllowedForNavRole } from '@/lib/navRoleExperience';
 import { practicePageAllowList } from '@/lib/practiceRoleAccess';
@@ -268,7 +269,33 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
   const { user, clockOut, lockTerminal, accessSession, isSuperAdmin, isHotelStaff, memberships, switchOrganization } =
     useAuth();
   const [orgSwitching, setOrgSwitching] = useState(false);
+  const [liveModuleEntitlements, setLiveModuleEntitlements] = useState({
+    enableConvert: false,
+    enableBusinessToolkit: false,
+  });
   const businessType = user?.business_type ?? null;
+  useEffect(() => {
+    const organizationId = user?.organization_id;
+    if (!organizationId) {
+      setLiveModuleEntitlements({ enableConvert: false, enableBusinessToolkit: false });
+      return;
+    }
+    let cancelled = false;
+    void supabase
+      .rpc('current_organization_module_entitlements', { p_organization_id: organizationId })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const row = (data as Array<{ enable_convert?: boolean; enable_business_toolkit?: boolean }> | null)?.[0];
+        setLiveModuleEntitlements({
+          enableConvert: row?.enable_convert === true,
+          enableBusinessToolkit: row?.enable_business_toolkit === true,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setLiveModuleEntitlements({ enableConvert: false, enableBusinessToolkit: false });
+      });
+    return () => { cancelled = true; };
+  }, [user?.organization_id]);
   const { mode: generalBusinessMode, setMode: setGeneralBusinessMode } = useGeneralBusinessMode(user?.id, user?.organization_id);
   const generalBusinessCashbookEnabled = user?.enable_cashbook_mode === true;
   const effectiveGeneralBusinessMode = generalBusinessCashbookEnabled ? generalBusinessMode : 'modern';
@@ -1560,10 +1587,10 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       ? [...baseNavigation, { name: 'Asset Verification', icon: PackageCheck, page: 'asset_verification' }]
       : baseNavigation;
     if (enableInsurance) navigation.push({ name: 'Insurance', icon: Shield, page: 'insurance' });
-    if (user?.enable_business_toolkit === true) {
+    if (user?.enable_business_toolkit === true || liveModuleEntitlements.enableBusinessToolkit) {
       navigation.push({ name: 'Business Toolkit', icon: Briefcase, page: 'business_toolkit' });
     }
-    if (user?.enable_convert === true) {
+    if (user?.enable_convert === true || liveModuleEntitlements.enableConvert) {
       navigation.push({ name: 'BOAT Convert', icon: FileText, page: 'boat_convert' });
     }
     // Academy is shared by every operational workspace. Accounting Practice already
