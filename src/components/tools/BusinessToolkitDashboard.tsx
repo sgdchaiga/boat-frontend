@@ -67,6 +67,10 @@ export function BusinessToolkitDashboard({ onNavigate }: { onNavigate: (page: st
     localStorage.setItem(RECENT_KEY, JSON.stringify(nextRecent));
     if (tool.page) onNavigate(tool.page);
   };
+  const useToolById = (id: string) => {
+    const tool = TOOLS.find((item) => item.id === id);
+    if (tool) useTool(tool);
+  };
   const toggleFavourite = (id: string) => {
     const next = favourites.includes(id) ? favourites.filter((item) => item !== id) : [...favourites, id];
     setFavourites(next);
@@ -81,10 +85,10 @@ export function BusinessToolkitDashboard({ onNavigate }: { onNavigate: (page: st
     </header>
 
     <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <QuickAction label="Convert a document" description="Extract a bank statement or turn Office files into PDF." icon={FileOutput} onClick={() => useTool(TOOLS[0])} />
-      <QuickAction label="Reconcile transactions" description="Compare a statement against BOAT’s ledger." icon={CheckCircle2} onClick={() => useTool(TOOLS.find((tool) => tool.id === "reconcile")!)} />
-      <QuickAction label="Close the period" description="Review statements and close checks." icon={FileText} onClick={() => useTool(TOOLS[4])} />
-      <QuickAction label="Open a model" description="Run forecasts and scenarios." icon={Sparkles} onClick={() => useTool(TOOLS[6])} />
+      <QuickAction label="Convert a document" description="Extract a bank statement or turn Office files into PDF." icon={FileOutput} onClick={() => useToolById("convert")} />
+      <QuickAction label="Reconcile transactions" description="Compare a statement against BOAT’s ledger." icon={CheckCircle2} onClick={() => useToolById("reconcile")} />
+      <QuickAction label="Close the period" description="Review statements and close checks." icon={FileText} onClick={() => useToolById("accounts")} />
+      <QuickAction label="Open a model" description="Run forecasts and scenarios." icon={Sparkles} onClick={() => useToolById("forecast")} />
     </section>
 
     <ToolkitProjectsPanel />
