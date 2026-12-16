@@ -82,7 +82,7 @@ export function BusinessToolkitDashboard({ onNavigate }: { onNavigate: (page: st
 
     <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <QuickAction label="Convert a document" description="Extract a bank statement or turn Office files into PDF." icon={FileOutput} onClick={() => useTool(TOOLS[0])} />
-      <QuickAction label="Reconcile transactions" description="Compare a statement against BOAT’s ledger." icon={CheckCircle2} onClick={() => useTool(TOOLS[2])} />
+      <QuickAction label="Reconcile transactions" description="Compare a statement against BOAT’s ledger." icon={CheckCircle2} onClick={() => useTool(TOOLS.find((tool) => tool.id === "reconcile")!)} />
       <QuickAction label="Close the period" description="Review statements and close checks." icon={FileText} onClick={() => useTool(TOOLS[4])} />
       <QuickAction label="Open a model" description="Run forecasts and scenarios." icon={Sparkles} onClick={() => useTool(TOOLS[6])} />
     </section>
