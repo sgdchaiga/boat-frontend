@@ -1560,6 +1560,12 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
       ? [...baseNavigation, { name: 'Asset Verification', icon: PackageCheck, page: 'asset_verification' }]
       : baseNavigation;
     if (enableInsurance) navigation.push({ name: 'Insurance', icon: Shield, page: 'insurance' });
+    if (user?.enable_business_toolkit === true) {
+      navigation.push({ name: 'Business Toolkit', icon: Briefcase, page: 'business_toolkit' });
+    }
+    if (user?.enable_convert === true) {
+      navigation.push({ name: 'BOAT Convert', icon: FileText, page: 'boat_convert' });
+    }
     // Academy is shared by every operational workspace. Accounting Practice already
     // includes it in its own role-scoped menu; the de-duplication below handles that.
     navigation.push({ name: 'BOAT Academy', icon: GraduationCap, page: 'learning_centre' });
