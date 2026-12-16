@@ -655,7 +655,7 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
       return empty;
     }
 
-    const [{ data: orgRow, error: orgError }, { data: subRows, error: subError }, { data: controlCentreEnabled }] = await Promise.all([
+    const [{ data: orgRow, error: orgError }, { data: subRows, error: subError }, { data: controlCentreEnabled }, { data: moduleEntitlements }] = await Promise.all([
       supabase
         .from("organizations")
         .select(
@@ -670,11 +670,13 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
         .order("created_at", { ascending: false })
         .limit(1),
       supabase.rpc("has_organization_feature", { p_organization_id: organization_id, p_feature_code: "control_centre" }),
+      supabase.rpc("current_organization_module_entitlements", { p_organization_id: organization_id }),
     ]);
     // The organization row is authoritative for tenant entitlements. A transient
     // subscription/RPC failure must not discard it and silently replace enabled
     // modules with the conservative empty profile.
-    if (orgError) throw orgError;
+    const entitlementRow = (moduleEntitlements as Array<{ enable_convert?: boolean | null; enable_business_toolkit?: boolean | null }> | null)?.[0] ?? null;
+    if (orgError && !entitlementRow) throw orgError;
 
     const sub = (subError ? [] : subRows || [])[0] as
       | {
@@ -755,8 +757,8 @@ async function loadTenantProfile(userId: string, explicitOrganizationId?: string
       enable_wallet: org?.enable_wallet !== false,
       enable_payroll: org?.enable_payroll !== false,
       enable_efris: org?.enable_efris === true,
-      enable_convert: org?.enable_convert === true,
-      enable_business_toolkit: org?.enable_business_toolkit === true,
+      enable_convert: entitlementRow?.enable_convert === true || org?.enable_convert === true,
+      enable_business_toolkit: entitlementRow?.enable_business_toolkit === true || org?.enable_business_toolkit === true,
       enable_marketplace: org?.enable_marketplace === true,
       enable_budget: org?.enable_budget !== false,
       enable_treasury: org?.enable_treasury !== false,
