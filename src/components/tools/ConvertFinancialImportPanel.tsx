@@ -10,7 +10,11 @@ type Account = { id: string; account_code: string; account_name: string; account
 type Batch = { id: string; source_filename: string; source_document_sha256: string; status: "awaiting_approval" | "approved" | "posted" | "rejected"; prepared_at: string; prepared_by: string; approved_by: string | null; posted_at: string | null; review_note: string | null };
 
 const errorText = (error: unknown) => error instanceof Error ? error.message : typeof error === "object" && error && "message" in error ? String((error as { message: unknown }).message) : "The request could not be completed.";
-const isoDate = (value: string | null) => /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value! : "";
+const isoDate = (value: string | null) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return value!;
+  const match = value?.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  return match ? `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}` : "";
+};
 const reviewRows = (rows: FinancialRow[]): ReviewRow[] => rows.map((row) => ({ sourceLine: row.sourceLine, transactionDate: isoDate(row.date), description: row.description === "[Review description]" ? "" : row.description, reference: row.reference || "", cashIn: row.credit ? String(row.credit) : "", cashOut: row.debit ? String(row.debit) : "", selected: true, reviewerNote: row.warning || "" }));
 
 export function ConvertFinancialImportPanel({ draft }: { draft: ConvertImportDraft | null }) {
