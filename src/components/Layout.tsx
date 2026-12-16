@@ -275,14 +275,13 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
   });
   const businessType = user?.business_type ?? null;
   useEffect(() => {
-    const organizationId = user?.organization_id;
-    if (!organizationId) {
+    if (!user?.id) {
       setLiveModuleEntitlements({ enableConvert: false, enableBusinessToolkit: false });
       return;
     }
     let cancelled = false;
     void supabase
-      .rpc('current_organization_module_entitlements', { p_organization_id: organizationId })
+      .rpc('current_user_module_entitlements')
       .then(({ data }) => {
         if (cancelled) return;
         const row = (data as Array<{ enable_convert?: boolean; enable_business_toolkit?: boolean }> | null)?.[0];
@@ -295,7 +294,7 @@ export function Layout({ children, currentPage, pageState = {}, onNavigate, onBa
         if (!cancelled) setLiveModuleEntitlements({ enableConvert: false, enableBusinessToolkit: false });
       });
     return () => { cancelled = true; };
-  }, [user?.organization_id]);
+  }, [user?.id]);
   const { mode: generalBusinessMode, setMode: setGeneralBusinessMode } = useGeneralBusinessMode(user?.id, user?.organization_id);
   const generalBusinessCashbookEnabled = user?.enable_cashbook_mode === true;
   const effectiveGeneralBusinessMode = generalBusinessCashbookEnabled ? generalBusinessMode : 'modern';
